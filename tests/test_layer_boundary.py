@@ -28,5 +28,6 @@ def test_no_em_or_en_dashes_in_new_files():
     files = list(CORE.glob("*.py")) + list((root / "adapters").rglob("*.py")) + list((root / "adapters").rglob("*.html"))
     files += list((root / "adapters").rglob("*.md")) + [root / "README.md"]
     files += [root / "results" / "pii_adversarial_eval.md"]
+    files += [root / "docs" / "index.html"]
     bad = [str(f) for f in files if f.exists() and ("\u2014" in f.read_text() or "\u2013" in f.read_text())]
     assert bad == []
