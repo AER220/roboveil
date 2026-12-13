@@ -33,7 +33,15 @@
   <em>Same kind of live session, with OCR PII text redaction on (this view is <code>localhost:8001</code>). Handwritten lines on an envelope stay visible only in the raw local frame. The privacy-safe frame covers them with solid dark <code>REDACTED</code> bars. Speech redaction and the outbound payload inspector keep running beside the camera. <code>raw_media_bytes_sent</code> stays 0.</em>
 </p>
 
-<!-- DEMO VIDEO: Once uploaded to YouTube, replace this comment with a clickable thumbnail link -->
+<p align="center">
+  <a href="https://youtu.be/nrfvj-5SXRQ">
+    <img src="https://img.youtube.com/vi/nrfvj-5SXRQ/maxresdefault.jpg" alt="Watch the live RoboVeil demo on YouTube" width="720">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/nrfvj-5SXRQ">Watch the live RoboVeil demo on YouTube</a>
+</p>
 
 ## Contents
 
