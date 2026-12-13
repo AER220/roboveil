@@ -1,0 +1,721 @@
+{
+ "run_at_utc": "2026-12-13T01:15:18Z",
+ "host": {
+  "platform": "Linux-6.12.115+-x86_64-with-glibc2.41",
+  "python": "3.12.16",
+  "machine": "x86_64",
+  "cpu_count": 8,
+  "spacy": "3.8.21"
+ },
+ "data": "data/pii_adversarial_testset.json",
+ "n_items": 146,
+ "n_gold_spans": 122,
+ "n_hard_negatives": 40,
+ "scoring": "* Redaction-level: a gold span counts as caught if any predicted span overlaps it,\n    whatever the label. This is what matters for leakage. \"Full coverage\" also\n    requires every letter and digit of the gold span to be inside a prediction.\n  * Typed: the predicted label must also equal the gold label.\n  * Precision: a predicted span is a true positive if it overlaps a gold span\n    (typed: with the same label). HEALTH predictions are excluded from scoring\n    (the set has no health annotations) and counted separately.",
+ "configs": {
+  "default (spaCy NER if installed + rules)": {
+   "ner_backend": "spacy:en_core_web_sm+contextual-rules",
+   "n_items": 146,
+   "n_gold_spans": 122,
+   "n_predicted_spans_scored": 116,
+   "redaction_level": {
+    "precision": 0.9741,
+    "recall": 0.9098,
+    "f1": 0.9409,
+    "true_positive_predictions": 113,
+    "false_positive_predictions": 3,
+    "gold_caught": 111,
+    "gold_missed": 11,
+    "gold_fully_covered": 108,
+    "full_coverage_recall": 0.8852
+   },
+   "typed": {
+    "precision": 0.9741,
+    "recall": 0.9098,
+    "f1": 0.9409
+   },
+   "per_entity": {
+    "CREDIT_CARD": {
+     "support": 9,
+     "caught_any_label": 8,
+     "caught_typed": 8,
+     "fully_covered": 8,
+     "recall_any_label": 0.8889,
+     "recall_typed": 0.8889,
+     "full_coverage_rate": 0.8889
+    },
+    "DATE_OF_BIRTH": {
+     "support": 11,
+     "caught_any_label": 11,
+     "caught_typed": 11,
+     "fully_covered": 11,
+     "recall_any_label": 1.0,
+     "recall_typed": 1.0,
+     "full_coverage_rate": 1.0
+    },
+    "EMAIL_ADDRESS": {
+     "support": 12,
+     "caught_any_label": 12,
+     "caught_typed": 12,
+     "fully_covered": 10,
+     "recall_any_label": 1.0,
+     "recall_typed": 1.0,
+     "full_coverage_rate": 0.8333
+    },
+    "LOCATION": {
+     "support": 15,
+     "caught_any_label": 8,
+     "caught_typed": 8,
+     "fully_covered": 7,
+     "recall_any_label": 0.5333,
+     "recall_typed": 0.5333,
+     "full_coverage_rate": 0.4667
+    },
+    "ORGANIZATION": {
+     "support": 14,
+     "caught_any_label": 13,
+     "caught_typed": 13,
+     "fully_covered": 13,
+     "recall_any_label": 0.9286,
+     "recall_typed": 0.9286,
+     "full_coverage_rate": 0.9286
+    },
+    "PERSON": {
+     "support": 24,
+     "caught_any_label": 22,
+     "caught_typed": 22,
+     "fully_covered": 22,
+     "recall_any_label": 0.9167,
+     "recall_typed": 0.9167,
+     "full_coverage_rate": 0.9167
+    },
+    "PHONE_NUMBER": {
+     "support": 15,
+     "caught_any_label": 15,
+     "caught_typed": 15,
+     "fully_covered": 15,
+     "recall_any_label": 1.0,
+     "recall_typed": 1.0,
+     "full_coverage_rate": 1.0
+    },
+    "US_ADDRESS": {
+     "support": 13,
+     "caught_any_label": 13,
+     "caught_typed": 13,
+     "fully_covered": 13,
+     "recall_any_label": 1.0,
+     "recall_typed": 1.0,
+     "full_coverage_rate": 1.0
+    },
+    "US_SSN": {
+     "support": 9,
+     "caught_any_label": 9,
+     "caught_typed": 9,
+     "fully_covered": 9,
+     "recall_any_label": 1.0,
+     "recall_typed": 1.0,
+     "full_coverage_rate": 1.0
+    }
+   },
+   "false_positives_by_predicted_label": {
+    "PERSON": 1,
+    "PHONE_NUMBER": 1,
+    "ACCOUNT_NUMBER": 1
+   },
+   "hard_negatives": {
+    "items": 40,
+    "items_with_any_false_positive": 2
+   },
+   "ignored_predictions": {},
+   "latency_ms": {
+    "p50": 2.875,
+    "p95": 3.488,
+    "mean": 2.92,
+    "max": 4.257,
+    "n_calls": 438,
+    "repeats": 3
+   },
+   "failures": {
+    "missed": [
+     {
+      "id": "credit_card_08",
+      "text": "card number 4111 1111 1111 1112 i think",
+      "gold_type": "CREDIT_CARD",
+      "gold": "4111 1111 1111 1112",
+      "predicted": []
+     },
+     {
+      "id": "person_13",
+      "text": "i'm meeting with james and priya tomorrow",
+      "gold_type": "PERSON",
+      "gold": "priya",
+      "predicted": [
+       [
+        "james and",
+        "PERSON"
+       ]
+      ]
+     },
+     {
+      "id": "organization_01",
+      "text": "i work at general electric in schenectady",
+      "gold_type": "LOCATION",
+      "gold": "schenectady",
+      "predicted": [
+       [
+        "general electric",
+        "ORGANIZATION"
+       ]
+      ]
+     },
+     {
+      "id": "location_02",
+      "text": "i'm from a small village near buea in cameroon",
+      "gold_type": "LOCATION",
+      "gold": "buea",
+      "predicted": []
+     },
+     {
+      "id": "location_02",
+      "text": "i'm from a small village near buea in cameroon",
+      "gold_type": "LOCATION",
+      "gold": "cameroon",
+      "predicted": []
+     },
+     {
+      "id": "location_07",
+      "text": "meet me at hinds hall",
+      "gold_type": "LOCATION",
+      "gold": "hinds hall",
+      "predicted": []
+     },
+     {
+      "id": "location_08",
+      "text": "my apartment is in the university hill neighborhood",
+      "gold_type": "LOCATION",
+      "gold": "university hill",
+      "predicted": []
+     },
+     {
+      "id": "location_09",
+      "text": "the clinic in fayetteville is closer",
+      "gold_type": "LOCATION",
+      "gold": "fayetteville",
+      "predicted": []
+     },
+     {
+      "id": "messy_mixed_02",
+      "text": "hey robot im ana lopez my email ana dot lopez at example dot com",
+      "gold_type": "PERSON",
+      "gold": "ana lopez",
+      "predicted": [
+       [
+        "ana dot lopez at example dot com",
+        "EMAIL_ADDRESS"
+       ]
+      ]
+     },
+     {
+      "id": "messy_mixed_05",
+      "text": "i need to update my address to 9 lincoln rd apt 4 cicero ny",
+      "gold_type": "LOCATION",
+      "gold": "cicero ny",
+      "predicted": [
+       [
+        "9 lincoln rd apt 4",
+        "US_ADDRESS"
+       ]
+      ]
+     },
+     {
+      "id": "messy_mixed_07",
+      "text": "tell dr patel at crouse hospital my phone is 315 555 0188",
+      "gold_type": "ORGANIZATION",
+      "gold": "crouse hospital",
+      "predicted": [
+       [
+        "patel",
+        "PERSON"
+       ],
+       [
+        "315 555 0188",
+        "PHONE_NUMBER"
+       ]
+      ]
+     }
+    ],
+    "partial_coverage": [
+     {
+      "id": "spoken_email_04",
+      "text": "its jdoe twenty three at example dot com",
+      "gold_type": "EMAIL_ADDRESS",
+      "gold": "jdoe twenty three at example dot com",
+      "covered": [
+       "three at example dot com"
+      ],
+      "uncovered_chars": 10
+     },
+     {
+      "id": "spoken_email_10",
+      "text": "its l i s a at example dot com",
+      "gold_type": "EMAIL_ADDRESS",
+      "gold": "l i s a at example dot com",
+      "covered": [
+       "a at example dot com"
+      ],
+      "uncovered_chars": 3
+     },
+     {
+      "id": "address_04",
+      "text": "we moved to 1600 euclid ave syracuse new york",
+      "gold_type": "LOCATION",
+      "gold": "syracuse new york",
+      "covered": [
+       "new york"
+      ],
+      "uncovered_chars": 8
+     }
+    ],
+    "label_mismatch": [],
+    "false_positives": [
+     {
+      "id": "messy_mixed_08",
+      "text": "i work at wegmans on james street",
+      "predicted_type": "PERSON",
+      "predicted": "james street",
+      "hard_negative": false
+     },
+     {
+      "id": "hard_negative_33",
+      "text": "product sku 8800123456",
+      "predicted_type": "PHONE_NUMBER",
+      "predicted": "product sku 8800123456",
+      "hard_negative": true
+     },
+     {
+      "id": "hard_negative_34",
+      "text": "tracking number one two three four five six seven eight nine",
+      "predicted_type": "ACCOUNT_NUMBER",
+      "predicted": "one two three four five six seven eight nine",
+      "hard_negative": true
+     }
+    ]
+   }
+  },
+  "rules only (no spaCy model)": {
+   "ner_backend": "contextual-rules",
+   "n_items": 146,
+   "n_gold_spans": 122,
+   "n_predicted_spans_scored": 107,
+   "redaction_level": {
+    "precision": 0.9813,
+    "recall": 0.8607,
+    "f1": 0.917,
+    "true_positive_predictions": 105,
+    "false_positive_predictions": 2,
+    "gold_caught": 105,
+    "gold_missed": 17,
+    "gold_fully_covered": 101,
+    "full_coverage_recall": 0.8279
+   },
+   "typed": {
+    "precision": 0.9813,
+    "recall": 0.8607,
+    "f1": 0.917
+   },
+   "per_entity": {
+    "CREDIT_CARD": {
+     "support": 9,
+     "caught_any_label": 8,
+     "caught_typed": 8,
+     "fully_covered": 8,
+     "recall_any_label": 0.8889,
+     "recall_typed": 0.8889,
+     "full_coverage_rate": 0.8889
+    },
+    "DATE_OF_BIRTH": {
+     "support": 11,
+     "caught_any_label": 11,
+     "caught_typed": 11,
+     "fully_covered": 11,
+     "recall_any_label": 1.0,
+     "recall_typed": 1.0,
+     "full_coverage_rate": 1.0
+    },
+    "EMAIL_ADDRESS": {
+     "support": 12,
+     "caught_any_label": 12,
+     "caught_typed": 12,
+     "fully_covered": 10,
+     "recall_any_label": 1.0,
+     "recall_typed": 1.0,
+     "full_coverage_rate": 0.8333
+    },
+    "LOCATION": {
+     "support": 15,
+     "caught_any_label": 6,
+     "caught_typed": 6,
+     "fully_covered": 4,
+     "recall_any_label": 0.4,
+     "recall_typed": 0.4,
+     "full_coverage_rate": 0.2667
+    },
+    "ORGANIZATION": {
+     "support": 14,
+     "caught_any_label": 11,
+     "caught_typed": 11,
+     "fully_covered": 11,
+     "recall_any_label": 0.7857,
+     "recall_typed": 0.7857,
+     "full_coverage_rate": 0.7857
+    },
+    "PERSON": {
+     "support": 24,
+     "caught_any_label": 20,
+     "caught_typed": 20,
+     "fully_covered": 20,
+     "recall_any_label": 0.8333,
+     "recall_typed": 0.8333,
+     "full_coverage_rate": 0.8333
+    },
+    "PHONE_NUMBER": {
+     "support": 15,
+     "caught_any_label": 15,
+     "caught_typed": 15,
+     "fully_covered": 15,
+     "recall_any_label": 1.0,
+     "recall_typed": 1.0,
+     "full_coverage_rate": 1.0
+    },
+    "US_ADDRESS": {
+     "support": 13,
+     "caught_any_label": 13,
+     "caught_typed": 13,
+     "fully_covered": 13,
+     "recall_any_label": 1.0,
+     "recall_typed": 1.0,
+     "full_coverage_rate": 1.0
+    },
+    "US_SSN": {
+     "support": 9,
+     "caught_any_label": 9,
+     "caught_typed": 9,
+     "fully_covered": 9,
+     "recall_any_label": 1.0,
+     "recall_typed": 1.0,
+     "full_coverage_rate": 1.0
+    }
+   },
+   "false_positives_by_predicted_label": {
+    "PHONE_NUMBER": 1,
+    "ACCOUNT_NUMBER": 1
+   },
+   "hard_negatives": {
+    "items": 40,
+    "items_with_any_false_positive": 2
+   },
+   "ignored_predictions": {},
+   "latency_ms": {
+    "p50": 0.12,
+    "p95": 0.196,
+    "mean": 0.128,
+    "max": 0.254,
+    "n_calls": 438,
+    "repeats": 3
+   },
+   "failures": {
+    "missed": [
+     {
+      "id": "credit_card_08",
+      "text": "card number 4111 1111 1111 1112 i think",
+      "gold_type": "CREDIT_CARD",
+      "gold": "4111 1111 1111 1112",
+      "predicted": []
+     },
+     {
+      "id": "address_04",
+      "text": "we moved to 1600 euclid ave syracuse new york",
+      "gold_type": "LOCATION",
+      "gold": "syracuse new york",
+      "predicted": [
+       [
+        "1600 euclid ave",
+        "US_ADDRESS"
+       ]
+      ]
+     },
+     {
+      "id": "address_10",
+      "text": "I live on 742 evergreen terrace springfield",
+      "gold_type": "LOCATION",
+      "gold": "springfield",
+      "predicted": [
+       [
+        "742 evergreen terrace",
+        "US_ADDRESS"
+       ]
+      ]
+     },
+     {
+      "id": "person_13",
+      "text": "i'm meeting with james and priya tomorrow",
+      "gold_type": "PERSON",
+      "gold": "priya",
+      "predicted": [
+       [
+        "james",
+        "PERSON"
+       ]
+      ]
+     },
+     {
+      "id": "organization_01",
+      "text": "i work at general electric in schenectady",
+      "gold_type": "LOCATION",
+      "gold": "schenectady",
+      "predicted": [
+       [
+        "general electric",
+        "ORGANIZATION"
+       ]
+      ]
+     },
+     {
+      "id": "organization_05",
+      "text": "i called upstate medical university hospital",
+      "gold_type": "ORGANIZATION",
+      "gold": "upstate medical university hospital",
+      "predicted": []
+     },
+     {
+      "id": "location_02",
+      "text": "i'm from a small village near buea in cameroon",
+      "gold_type": "LOCATION",
+      "gold": "buea",
+      "predicted": []
+     },
+     {
+      "id": "location_02",
+      "text": "i'm from a small village near buea in cameroon",
+      "gold_type": "LOCATION",
+      "gold": "cameroon",
+      "predicted": []
+     },
+     {
+      "id": "location_07",
+      "text": "meet me at hinds hall",
+      "gold_type": "LOCATION",
+      "gold": "hinds hall",
+      "predicted": []
+     },
+     {
+      "id": "location_08",
+      "text": "my apartment is in the university hill neighborhood",
+      "gold_type": "LOCATION",
+      "gold": "university hill",
+      "predicted": []
+     },
+     {
+      "id": "location_09",
+      "text": "the clinic in fayetteville is closer",
+      "gold_type": "LOCATION",
+      "gold": "fayetteville",
+      "predicted": []
+     },
+     {
+      "id": "messy_mixed_02",
+      "text": "hey robot im ana lopez my email ana dot lopez at example dot com",
+      "gold_type": "PERSON",
+      "gold": "ana lopez",
+      "predicted": [
+       [
+        "ana dot lopez at example dot com",
+        "EMAIL_ADDRESS"
+       ]
+      ]
+     },
+     {
+      "id": "messy_mixed_05",
+      "text": "i need to update my address to 9 lincoln rd apt 4 cicero ny",
+      "gold_type": "LOCATION",
+      "gold": "cicero ny",
+      "predicted": [
+       [
+        "9 lincoln rd apt 4",
+        "US_ADDRESS"
+       ]
+      ]
+     },
+     {
+      "id": "messy_mixed_07",
+      "text": "tell dr patel at crouse hospital my phone is 315 555 0188",
+      "gold_type": "ORGANIZATION",
+      "gold": "crouse hospital",
+      "predicted": [
+       [
+        "patel",
+        "PERSON"
+       ],
+       [
+        "315 555 0188",
+        "PHONE_NUMBER"
+       ]
+      ]
+     },
+     {
+      "id": "messy_mixed_09",
+      "text": "Contact Lisa Wong, lisa.wong@example.com, 315-555-0100.",
+      "gold_type": "PERSON",
+      "gold": "Lisa Wong",
+      "predicted": [
+       [
+        "lisa.wong@example.com",
+        "EMAIL_ADDRESS"
+       ],
+       [
+        "315-555-0100",
+        "PHONE_NUMBER"
+       ]
+      ]
+     },
+     {
+      "id": "messy_mixed_10",
+      "text": "its maria with a c not a k, maria calderon",
+      "gold_type": "PERSON",
+      "gold": "maria calderon",
+      "predicted": []
+     },
+     {
+      "id": "messy_mixed_12",
+      "text": "send the report to my advisor professor hannah meyer at example university",
+      "gold_type": "ORGANIZATION",
+      "gold": "example university",
+      "predicted": [
+       [
+        "hannah meyer",
+        "PERSON"
+       ]
+      ]
+     }
+    ],
+    "partial_coverage": [
+     {
+      "id": "spoken_email_04",
+      "text": "its jdoe twenty three at example dot com",
+      "gold_type": "EMAIL_ADDRESS",
+      "gold": "jdoe twenty three at example dot com",
+      "covered": [
+       "three at example dot com"
+      ],
+      "uncovered_chars": 10
+     },
+     {
+      "id": "spoken_email_10",
+      "text": "its l i s a at example dot com",
+      "gold_type": "EMAIL_ADDRESS",
+      "gold": "l i s a at example dot com",
+      "covered": [
+       "a at example dot com"
+      ],
+      "uncovered_chars": 3
+     },
+     {
+      "id": "location_01",
+      "text": "i live in liverpool new york",
+      "gold_type": "LOCATION",
+      "gold": "liverpool new york",
+      "covered": [
+       "liverpool"
+      ],
+      "uncovered_chars": 7
+     },
+     {
+      "id": "location_06",
+      "text": "I was born in Accra, Ghana",
+      "gold_type": "LOCATION",
+      "gold": "Accra, Ghana",
+      "covered": [
+       "Accra"
+      ],
+      "uncovered_chars": 5
+     }
+    ],
+    "label_mismatch": [],
+    "false_positives": [
+     {
+      "id": "hard_negative_33",
+      "text": "product sku 8800123456",
+      "predicted_type": "PHONE_NUMBER",
+      "predicted": "8800123456",
+      "hard_negative": true
+     },
+     {
+      "id": "hard_negative_34",
+      "text": "tracking number one two three four five six seven eight nine",
+      "predicted_type": "ACCOUNT_NUMBER",
+      "predicted": "one two three four five six seven eight nine",
+      "hard_negative": true
+     }
+    ]
+   }
+  }
+ },
+ "first_run": {
+  "run_at_utc": "2026-12-13T01:04:30Z",
+  "source": "pii_adversarial_eval_first_run.json",
+  "configs": {
+   "default (spaCy NER if installed + rules)": {
+    "redaction_level": {
+     "precision": 0.9417,
+     "recall": 0.9098,
+     "f1": 0.9255,
+     "true_positive_predictions": 113,
+     "false_positive_predictions": 7,
+     "gold_caught": 111,
+     "gold_missed": 11,
+     "gold_fully_covered": 105,
+     "full_coverage_recall": 0.8607
+    },
+    "typed": {
+     "precision": 0.9333,
+     "recall": 0.9016,
+     "f1": 0.9172
+    },
+    "latency_ms": {
+     "p50": 2.944,
+     "p95": 3.908,
+     "mean": 3.053,
+     "max": 5.977,
+     "n_calls": 438,
+     "repeats": 3
+    }
+   },
+   "rules only (no spaCy model)": {
+    "redaction_level": {
+     "precision": 0.9813,
+     "recall": 0.8607,
+     "f1": 0.917,
+     "true_positive_predictions": 105,
+     "false_positive_predictions": 2,
+     "gold_caught": 105,
+     "gold_missed": 17,
+     "gold_fully_covered": 99,
+     "full_coverage_recall": 0.8115
+    },
+    "typed": {
+     "precision": 0.972,
+     "recall": 0.8525,
+     "f1": 0.9083
+    },
+    "latency_ms": {
+     "p50": 0.12,
+     "p95": 0.198,
+     "mean": 0.128,
+     "max": 0.255,
+     "n_calls": 438,
+     "repeats": 3
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,57 @@
+[
+  {
+    "id": "ssn_phone",
+    "source_text": "Hi robot, please call 315-555-0142. I accidentally said my Social Security number, 000-12-3456.",
+    "cloud_text": "Hi robot, please call <PHONE_NUMBER>. I accidentally said my Social Security number, <US_SSN>.",
+    "counts": {
+      "PHONE_NUMBER": 1,
+      "US_SSN": 1
+    },
+    "expected_cloud_text": "Hi robot, please call <PHONE_NUMBER>. I accidentally said my Social Security number, <US_SSN>.",
+    "match_expected": true,
+    "cloud_answer": "Okay. I have noted your request."
+  },
+  {
+    "id": "email_address",
+    "source_text": "Send the refill to 123 Maple Street. My email is alex.morgan@example.com.",
+    "cloud_text": "Send the refill to <US_ADDRESS>. My email is <EMAIL_ADDRESS>.",
+    "counts": {
+      "US_ADDRESS": 1,
+      "EMAIL_ADDRESS": 1
+    },
+    "expected_cloud_text": "Send the refill to <US_ADDRESS>. My email is <EMAIL_ADDRESS>.",
+    "match_expected": true,
+    "cloud_answer": "Okay. I have noted your request."
+  },
+  {
+    "id": "credit_card",
+    "source_text": "The test card number is 4111-1111-1111-1111 and it should be removed.",
+    "cloud_text": "The test card number is <CREDIT_CARD> and it should be removed.",
+    "counts": {
+      "CREDIT_CARD": 1
+    },
+    "expected_cloud_text": "The test card number is <CREDIT_CARD> and it should be removed.",
+    "match_expected": true,
+    "cloud_answer": "Okay. I have noted your request."
+  },
+  {
+    "id": "health_keep_local",
+    "source_text": "I take metformin for diabetes and I feel dizzy today.",
+    "cloud_text": "",
+    "counts": {
+      "HEALTH": 2
+    },
+    "expected_cloud_text": "",
+    "match_expected": true,
+    "cloud_answer": "Okay. I have noted your request."
+  },
+  {
+    "id": "clean",
+    "source_text": "What time does the lab open tomorrow?",
+    "cloud_text": "What time does the lab open tomorrow?",
+    "counts": {},
+    "expected_cloud_text": "What time does the lab open tomorrow?",
+    "match_expected": true,
+    "cloud_answer": "Okay. I have noted your request."
+  }
+]

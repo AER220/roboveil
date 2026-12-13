@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roboveil-reachy-mini"
+version = "1.0.0"
+description = "Free, open-source privacy gateway: face blur, local speech-to-text, PII masking with local NER, outbound payload inspector, tamper-evident log, and per-session privacy receipts."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "RoboVeil contributors" }]
+dependencies = [
+  "numpy>=1.26",
+  "opencv-python-headless>=4.8,<5.1",
+]
+
+[project.optional-dependencies]
+sim = ["reachy-mini[mujoco]"]
+stt-vosk = ["vosk"]
+stt-whisper = ["faster-whisper"]
+ner = [
+  "spacy>=3.8,<3.9",
+]
+presidio = [
+  "presidio-analyzer>=2.2",
+  "spacy>=3.8,<3.9",
+]
+pc-demo = [
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "sounddevice>=0.4.6",
+  "vosk>=0.3.42",
+]
+dev = [
+  "pytest>=8.0",
+  "psutil>=5.9",
+  "httpx>=0.27",
+]
+all = [
+  "roboveil-reachy-mini[sim]",
+  "roboveil-reachy-mini[stt-vosk]",
+  "roboveil-reachy-mini[stt-whisper]",
+  "roboveil-reachy-mini[presidio]",
+  "roboveil-reachy-mini[ner]",
+  "roboveil-reachy-mini[pc-demo]",
+  "roboveil-reachy-mini[dev]",
+]
+
+[project.scripts]
+roboveil-verify-log = "roboveil.verify_log:main"
+
+[tool.setuptools.packages.find]
+include = ["roboveil*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"

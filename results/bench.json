@@ -1,0 +1,90 @@
+{
+  "host": {
+    "python": "3.12.16",
+    "platform": "Linux-6.12.113+-x86_64-with-glibc2.41",
+    "processor": "x86_64",
+    "cpu_count_logical": 8,
+    "cpu_model": "Intel(R) Xeon(R) Processor",
+    "ram_total_mib": 16002.4,
+    "ram_available_mib": 2600.7,
+    "process_rss_mib_start": 47.6,
+    "cpu_percent_start": 588.7,
+    "process_rss_mib_end": 139.3,
+    "cpu_percent_end": 0.0
+  },
+  "note": "Numbers below were measured in this process. They are not Pi or lab-laptop figures.",
+  "pii_regex": {
+    "engine": "regex only (US_SSN, phone, email, credit card with Luhn, address-lite)",
+    "utterance_chars": 223,
+    "sample_redacted": "Hi robot, this is a test. Please call <PHONE_NUMBER>. I accidentally said my Social Security number, <US_SSN>. Send the refill to <US_ADDRESS>. My email is <EMAIL_ADDRESS>. The test card is <CREDIT_CARD>.",
+    "timing": {
+      "n": 50,
+      "mean_ms": 0.314,
+      "median_ms": 0.313,
+      "p95_ms": 0.343,
+      "min_ms": 0.277,
+      "max_ms": 0.37
+    }
+  },
+  "face_detector": "opencv YuNet (CPU)",
+  "vision": [
+    {
+      "resolution": "640x360",
+      "source": "data/faces/synthetic_livingroom.jpg",
+      "faces_detected_on_first_frame": 1,
+      "timing_blur_ms": {
+        "n": 50,
+        "mean_ms": 5.65,
+        "median_ms": 5.377,
+        "p95_ms": 6.05,
+        "min_ms": 4.38,
+        "max_ms": 20.301
+      },
+      "timing_detect_ms": {
+        "n": 50,
+        "mean_ms": 4.966,
+        "median_ms": 4.98,
+        "p95_ms": 5.387,
+        "min_ms": 4.269,
+        "max_ms": 5.692
+      },
+      "timing_get_frame_ms": {
+        "n": 25,
+        "mean_ms": 5.705,
+        "median_ms": 5.669,
+        "p95_ms": 6.291,
+        "min_ms": 5.156,
+        "max_ms": 6.442
+      }
+    },
+    {
+      "resolution": "1280x720",
+      "source": "data/faces/synthetic_livingroom.jpg",
+      "faces_detected_on_first_frame": 1,
+      "timing_blur_ms": {
+        "n": 50,
+        "mean_ms": 18.954,
+        "median_ms": 18.606,
+        "p95_ms": 21.702,
+        "min_ms": 17.182,
+        "max_ms": 23.193
+      },
+      "timing_detect_ms": {
+        "n": 50,
+        "mean_ms": 16.7,
+        "median_ms": 16.742,
+        "p95_ms": 18.797,
+        "min_ms": 13.686,
+        "max_ms": 19.623
+      },
+      "timing_get_frame_ms": {
+        "n": 25,
+        "mean_ms": 20.084,
+        "median_ms": 19.948,
+        "p95_ms": 24.114,
+        "min_ms": 16.606,
+        "max_ms": 25.75
+      }
+    }
+  ]
+}

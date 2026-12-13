@@ -1,0 +1,17 @@
+{
+  "note": "Fixtures are synthetic. synthetic_livingroom.jpg is an AI-generated demo frame (no real people). The face box was proposed by YuNet and then checked visually. no_face_room.jpg is a plain generated room sketch with no face.",
+  "images": [
+    {
+      "id": "synthetic_livingroom",
+      "path": "data/faces/synthetic_livingroom.jpg",
+      "license": "synthetic demo fixture, no real people",
+      "boxes": [[315, 0, 100, 115]]
+    },
+    {
+      "id": "no_face_room",
+      "path": "data/faces/no_face_room.jpg",
+      "license": "generated geometric sketch",
+      "boxes": []
+    }
+  ]
+}

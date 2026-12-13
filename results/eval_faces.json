@@ -1,0 +1,47 @@
+{
+  "detector": "ok",
+  "iou_threshold": 0.3,
+  "detection": {
+    "tp": 1,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0
+  },
+  "blur_on_gold_boxes": {
+    "regions": 1,
+    "changed": 1,
+    "note": "Counts how often blur_region altered pixels inside each labeled box."
+  },
+  "images": [
+    {
+      "id": "synthetic_livingroom",
+      "path": "data/faces/synthetic_livingroom.jpg",
+      "license": "synthetic demo fixture, no real people",
+      "n_gold": 1,
+      "n_pred": 1,
+      "hits_at_iou": 1,
+      "predicted_boxes": [
+        [
+          322.0,
+          0.0,
+          83.0,
+          96.0,
+          0.9398696422576904
+        ]
+      ],
+      "blurred_preview": "/workspace/roboveil-reachy-mini/outputs/faces/synthetic_livingroom_blurred.jpg"
+    },
+    {
+      "id": "no_face_room",
+      "path": "data/faces/no_face_room.jpg",
+      "license": "generated geometric sketch",
+      "n_gold": 0,
+      "n_pred": 0,
+      "hits_at_iou": 0,
+      "predicted_boxes": [],
+      "blurred_preview": null
+    }
+  ],
+  "fixture_note": "Fixtures are synthetic. synthetic_livingroom.jpg is an AI-generated demo frame (no real people). The face box was proposed by YuNet and then checked visually. no_face_room.jpg is a plain generated room sketch with no face."
+}

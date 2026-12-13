@@ -1,0 +1,32 @@
+# RoboVeil V1.0 requirements. Python 3.12 recommended (3.11 works). Windows, macOS, Linux.
+#   python -m pip install -r requirements.txt
+
+# Core (Layer 1)
+numpy>=1.26
+opencv-python-headless>=4.8,<5.1
+rapidocr-onnxruntime>=1.3        # OCR PII text blur; Layer 1, CPU-only
+
+# Local named-entity recognition (runs in RAM; RoboVeil falls back to rules if the model is missing)
+spacy>=3.8,<3.9
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+
+# Live PC demo (Layer 2: adapters/pc_demo)
+fastapi>=0.110
+uvicorn>=0.29
+sounddevice>=0.4.6        # microphone (Jabra 510 or default input). Linux also needs: sudo apt install libportaudio2
+vosk>=0.3.42              # local speech-to-text; then run: python scripts/download_models.py --vosk
+
+# Tests and benchmarks
+pytest>=8.0
+httpx>=0.27               # FastAPI TestClient
+psutil>=5.9
+
+# Optional, not installed by default:
+#   pip install faster-whisper                 # alternative local STT
+#   pip install presidio-analyzer               # optional Presidio layer
+#
+# Simulator (Adapter #1, Reachy Mini). Official docs prefer Python 3.12:
+#   pip install "reachy-mini[mujoco]"
+#   reachy-mini-daemon --sim            (uses port 8000, so run the PC demo with --port 8001 at the same time)
+#   reachy-mini-daemon --sim --headless
+# macOS GUI needs: mjpython -m reachy_mini.daemon.app.main --sim

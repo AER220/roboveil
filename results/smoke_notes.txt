@@ -1,0 +1,5 @@
+media_backend default failed: [Errno 111] Connection refused
+fallback: media_backend=no_media
+head_move: ok
+frame: None (camera not available)
+audio: no samples received
