@@ -3,10 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="RoboVeil is a local privacy gateway. It scrubs faces, sensitive on-camera text, and spoken personal info on the device before anything reaches a cloud AI model.">
+<meta name="description" content="RoboVeil by Edouard Agbor: open-source local privacy gateway for robots and AI apps. Redacts faces, sensitive on-camera text, and spoken PII on-device before cloud calls, with a tamper-evident SHA-256 Privacy/IRB receipt.">
+<meta name="author" content="Edouard Agbor">
 <meta name="theme-color" content="#0c1424">
+<link rel="canonical" href="https://aer220.github.io/roboveil/">
+<meta property="og:title" content="RoboVeil">
+<meta property="og:description" content="RoboVeil by Edouard Agbor: open-source local privacy gateway for robots and AI apps. Redacts faces, sensitive on-camera text, and spoken PII on-device before cloud calls, with a tamper-evident SHA-256 Privacy/IRB receipt.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aer220.github.io/roboveil/">
+<meta property="og:image" content="https://aer220.github.io/roboveil/images/roboveil-live-dashboard.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="RoboVeil">
+<meta name="twitter:description" content="RoboVeil by Edouard Agbor: open-source local privacy gateway for robots and AI apps. Redacts faces, sensitive on-camera text, and spoken PII on-device before cloud calls, with a tamper-evident SHA-256 Privacy/IRB receipt.">
+<meta name="twitter:image" content="https://aer220.github.io/roboveil/images/roboveil-live-dashboard.png">
 <title>RoboVeil</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c1424'/%3E%3Cpath d='M16 7.5l7 3v5.2c0 4.4-2.9 7.6-7 8.8-4.1-1.2-7-4.4-7-8.8v-5.2l7-3z' fill='none' stroke='%23fff' stroke-width='1.7'/%3E%3C/svg%3E">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "RoboVeil",
+  "description": "RoboVeil by Edouard Agbor: open-source local privacy gateway for robots and AI apps. Redacts faces, sensitive on-camera text, and spoken PII on-device before cloud calls, with a tamper-evident SHA-256 Privacy/IRB receipt.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Linux, Windows, macOS",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "url": "https://aer220.github.io/roboveil/",
+  "codeRepository": "https://github.com/AER220/roboveil",
+  "softwareVersion": "1.1.0",
+  "isAccessibleForFree": true,
+  "author": {
+    "@type": "Person",
+    "name": "Edouard Agbor",
+    "alternateName": "Edouard Ransome Agbor",
+    "url": "https://github.com/AER220",
+    "sameAs": [
+      "https://github.com/AER220",
+      "https://huggingface.co/Edouardagbor"
+    ]
+  }
+}
+</script>
 <style>
   :root {
     --navy: #0c1424;
@@ -63,6 +99,15 @@
     color: #e7eef6;
     font-size: 1.08rem;
     line-height: 1.45;
+  }
+  .byline {
+    margin: 14px 0 0;
+    color: #d7e3f0;
+    font-size: 0.98rem;
+  }
+  .hero .byline a {
+    color: #ffffff;
+    font-weight: 700;
   }
   .actions {
     display: flex;
@@ -247,6 +292,7 @@
       <p class="badge">Open Source · Apache 2.0</p>
       <h1>RoboVeil</h1>
       <p class="tagline">Local privacy gateway that scrubs faces, sensitive on-camera text, and spoken personal info on-device before anything reaches a cloud AI model.</p>
+      <p class="byline">Built by <a href="https://github.com/AER220">Edouard Agbor</a></p>
       <div class="actions">
         <a class="btn primary" href="#demo">Watch Demo</a>
         <a class="btn ghost" href="https://github.com/AER220/roboveil">View Code on GitHub</a>
@@ -367,6 +413,7 @@ python -m adapters.pc_demo --port 8001</code></pre>
 
   <footer>
     <div class="wrap">
+      <p>Built by <a href="https://github.com/AER220">Edouard Agbor</a>.</p>
       <p>RoboVeil is free software under the <a href="https://github.com/AER220/roboveil/blob/main/LICENSE">Apache License 2.0</a>.</p>
       <p>It is a technical safeguard that helps teams meet privacy and IRB requirements. It is not automatic legal or IRB compliance.</p>
     </div>

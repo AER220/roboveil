@@ -2,6 +2,8 @@
 
 Blurs faces and personal details in speech and on-camera text, then sends only the cleaned text to an OpenAI-compatible model, with a hash-chained log of what left the machine.
 
+Built by [Edouard Agbor](https://github.com/AER220). Live demo page: [aer220.github.io/roboveil](https://aer220.github.io/roboveil/).
+
 [![Apache 2.0 License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
 [![0 Raw Media Bytes](https://img.shields.io/badge/0%20Raw%20Media%20Bytes-outbound-2ea44f)](#privacy-irb-receipt-and-log-verification)
