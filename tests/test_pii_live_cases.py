@@ -1,4 +1,4 @@
-"""Regression tests from real faster-whisper transcripts of Ed's Jabra 510 test."""
+"""Regression tests from real faster-whisper transcripts of a Jabra 510 test."""
 import pytest
 
 from roboveil.pii import PIIEngine
@@ -83,7 +83,7 @@ def test_non_name_subjects_are_not_redacted(engine, text):
     assert "<PERSON>" not in engine.redact(text, engine.analyze(text))
 
 
-# 7-digit local phone numbers ("NNN NNNN") near phone/call cues, from Ed's live PC test.
+# 7-digit local phone numbers ("NNN NNNN") near phone/call cues, from a live PC test.
 @pytest.mark.parametrize("text,secret", [
     ("Please call the number 685 9467.", "685 9467"),
     ("Call me at 555 0199 tomorrow.", "555 0199"),

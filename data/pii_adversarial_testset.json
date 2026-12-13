@@ -353,13 +353,13 @@
  {
   "id": "spoken_email_08",
   "category": "spoken_email",
-  "text": "reach me at ed dash agbor at example dot edu",
+  "text": "reach me at amy dash cole at example dot edu",
   "spans": [
    {
     "start": 12,
     "end": 44,
     "type": "EMAIL_ADDRESS",
-    "text": "ed dash agbor at example dot edu"
+    "text": "amy dash cole at example dot edu"
    }
   ]
  },

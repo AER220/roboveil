@@ -27,9 +27,9 @@ cloud_text: my social security number is <US_SSN>
 - The HTML receipt printed to exactly 1 page (US Letter) with headless Chrome.
 - The dashboard loaded in headless Chrome with no JavaScript errors; typed samples showed raw vs redacted text, inspector records, and the receipt summary.
 
-## Not verified here (needs Ed's PC)
+## Not verified here (needs a demo PC)
 
 - A real USB webcam (only the synthetic fallback frames ran on this box).
 - The Jabra 510 microphone path (`sounddevice` could not load PortAudio on this box) and Vosk transcription (model not downloaded here).
 - The OpenAI-compatible backend against the real API (tested only against a local fake HTTP server in `tests/test_inspector.py`).
-- Latency on Ed's PC. The eval latencies are from this box.
+- Latency on the demo PC. The eval latencies are from this box.

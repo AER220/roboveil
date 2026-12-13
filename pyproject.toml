@@ -9,7 +9,7 @@ description = "Free, open-source privacy gateway: face blur, local speech-to-tex
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
-authors = [{ name = "Edouard Ransome Agbor" }]
+authors = [{ name = "RoboVeil contributors" }]
 dependencies = [
   "numpy>=1.26",
   "opencv-python-headless>=4.8,<5.1",

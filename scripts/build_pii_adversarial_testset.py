@@ -51,7 +51,7 @@ ITEMS = {
         "contact [[EMAIL_ADDRESS|kwame.mensah at example.com]]",
         "my email is [[EMAIL_ADDRESS|samuel at example dot net]]",
         "you can write to [[EMAIL_ADDRESS|info at nepem-example dot org]]",
-        "reach me at [[EMAIL_ADDRESS|ed dash agbor at example dot edu]]",
+        "reach me at [[EMAIL_ADDRESS|amy dash cole at example dot edu]]",
         "Email: [[EMAIL_ADDRESS|priya.patel@example.com]]",
         "its [[EMAIL_ADDRESS|l i s a at example dot com]]",
     ],

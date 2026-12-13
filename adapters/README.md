@@ -37,15 +37,15 @@ Endpoints:
 
 Privacy notes: the server binds to 127.0.0.1 by default. Raw frames, raw audio, and raw transcripts stay in RAM. Preview frames are logged as counts only (`frame_batch` entries every few seconds), and the session log, inspector records, mock-cloud inbox (redacted text only), and receipts go to `outputs/pc_demo/<session id>/`. The PC demo blurs faces only; text on paper or screens is not blurred yet.
 
-## Adapter #1: Reachy Mini and Dio's LLM dashboard
+## Adapter #1: Reachy Mini and a local LLM dashboard
 
-LinkLab has three Reachy Mini Wireless units, supported from Dio's laptop, plus the dashboard Dio built for LLM connections. That combination is Adapter #1.
+Reachy Mini Wireless units, supported from a robot host laptop, plus any local dashboard for LLM connections. That combination is Adapter #1.
 
 Layer 2 code today:
 
 - `scripts/sim_smoke.py`: connects to `reachy-mini-daemon`, moves the head, and tries to grab a frame and audio. This script may import `reachy_mini`.
 - `scripts/side_by_side.py --sim`: same SDK, then hands frames to Layer 1 `PrivateMedia`.
-- Pattern A (recommended first dashboard hook): a reversible local sidecar between Dio's dashboard and the LLM API. Design only, in `governance/DIO_DASHBOARD_INTEGRATION_PLAN.md`. Pattern B (Python import) and Pattern C (one-unit sandbox) are the backups.
+- Pattern A (recommended first dashboard hook): a reversible local sidecar between the local dashboard and the LLM API. Design only, in `governance/DASHBOARD_INTEGRATION_PLAN.md`. Pattern B (Python import) and Pattern C (one-unit sandbox) are the backups.
 
 The Reachy Mini daemon also listens on port 8000. Run the PC demo with `--port 8001` if both are running.
 

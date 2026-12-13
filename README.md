@@ -27,7 +27,7 @@ RoboVeil is a technical safeguard that helps meet privacy and IRB requirements. 
 - [Measured results](#measured-results)
 - [Privacy / IRB receipt and log verification](#privacy-irb-receipt-and-log-verification)
 - [Honest limits](#honest-limits)
-- [LinkLab and Reachy Mini](#linklab-and-reachy-mini)
+- [Reachy Mini and a local dashboard](#reachy-mini-and-a-local-dashboard)
 - [Governance notes](#governance-notes)
 - [Week-by-week plan](#week-by-week-plan)
 - [Project layout](#project-layout)
@@ -145,14 +145,14 @@ Two layers. Keep them separate.
 
 `PrivateMedia` takes any object with `get_frame()` (audio methods are optional). `get_frame()` returns a face-pixelated frame and can write a log line. `get_raw_frame()` is the local preview only.
 
-- **Adapter #1:** Reachy Mini (simulator or Wireless) and Dio's LLM dashboard. First hook to try is Pattern A, a reversible local sidecar. See `governance/DIO_DASHBOARD_INTEGRATION_PLAN.md`. Reachy SDK calls today are in `scripts/sim_smoke.py` and the `--sim` path of `scripts/side_by_side.py`.
+- **Adapter #1:** Reachy Mini (simulator or Wireless) and any local LLM dashboard. First hook to try is Pattern A, a reversible local sidecar. See `governance/DASHBOARD_INTEGRATION_PLAN.md`. Reachy SDK calls today are in `scripts/sim_smoke.py` and the `--sim` path of `scripts/side_by_side.py`.
 - **Adapter #2:** `adapters/pc_demo/`. USB webcam, USB headset, local FastAPI page. That is the dashboard in the screenshots. Webcam, mic, and UI code stay in this folder.
 - **Later:** a Jetson or Pi camera, another robot, or a phone app, calling the same Layer 1 interface.
 
 ```mermaid
 flowchart TB
   subgraph L2[Layer 2: Thin Device Adapters]
-    a1["Adapter 1: Reachy Mini and Dio's LLM dashboard"]
+    a1["Adapter 1: Reachy Mini and a local LLM dashboard"]
     a2["Adapter 2: PC demo, USB webcam, headset, local dashboard"]
     future["Future: Jetson or Pi, other robots, mobile apps"]
   end
@@ -201,7 +201,7 @@ On the PC dashboard, `PrivateMedia.blur_frame` pixelates faces first. If OCR is 
 
 ## Measured results
 
-Copied from `results/`. These are build-box numbers. Not a Raspberry Pi, not Dio's laptop, and not a field accuracy claim. The screenshots are one live PC session, not a score.
+Copied from `results/`. These are build-box numbers. Not a Raspberry Pi, not a robot host laptop, and not a field accuracy claim. The screenshots are one live PC session, not a score.
 
 ### Adversarial PII (13 December 2026)
 
@@ -281,7 +281,7 @@ Process RSS at the end of that bench: 139.3 MiB.
 - `python -m adapters.pc_demo --synthetic --backend mock --port 8780` answered the dashboard, frame, audio-device, verify, redact, inspector, and receipt routes, then stopped on SIGTERM. Receipt: `calls_sent` 2, `raw_media_bytes_sent` 0, hashes matched 2, frames 62, `verify_log` PASS. Cloud text included `my social security number is <US_SSN>`.
 - The HTML receipt printed to 1 US Letter page in headless Chrome. The dashboard loaded with no JavaScript errors.
 
-Not run on that box: a real USB webcam, the Jabra mic, Vosk, or a real OpenAI request (the OpenAI path was tested against a local fake HTTP server in `tests/test_inspector.py`). Latency on Ed's PC was not measured there. The screenshots at the top are a live webcam session, not that headless run. `results/` has no OCR recall and no OCR latency.
+Not run on that box: a real USB webcam, the Jabra mic, Vosk, or a real OpenAI request (the OpenAI path was tested against a local fake HTTP server in `tests/test_inspector.py`). Latency on the demo PC was not measured there. The screenshots at the top are a live webcam session, not that headless run. `results/` has no OCR recall and no OCR latency.
 
 ## Privacy / IRB receipt and log verification
 
@@ -311,39 +311,39 @@ The chain is tamper-evident. Someone who can rewrite the file can also rewrite t
 - `PrivateMedia` pixelates faces only. The PC dashboard does not detect screen-shaped regions.
 - `raw_media_bytes_sent: 0` is that signature scan (image, audio, video, base64 data URIs). It means no recognizable media file was in the body.
 - The hash chain can be rewritten by anyone who can rewrite the file and the later hashes. Anchor the latest hash somewhere else if that matters.
-- Desktop sim timings are not Pi timings and not lab-laptop timings. Measure again on Dio's laptop, and on a Wireless CM4 only if that machine is in scope. See `governance/PRIVACY_EVAL_REPORT.md`.
+- Desktop sim timings are not Pi timings and not lab-laptop timings. Measure again on the robot host laptop, and on a Wireless CM4 only if that machine is in scope. See `governance/PRIVACY_EVAL_REPORT.md`.
 - Work that involves people needs IRB approval and a faculty sponsor before you publish it. Phase 1 is synthetic data and self-tests. The files in `governance/` are notes for that conversation. They are not legal advice and not an approved protocol.
 - Once a frame or clip has left the robot, this software cannot get it back.
 
-## LinkLab and Reachy Mini
+## Reachy Mini and a local dashboard
 
-First robot target is the [Reachy Mini](https://huggingface.co/docs/reachy_mini) in LinkLab, including Dio's LLM dashboard. The core does not depend on Reachy. The same Layer 1 code is meant to run on the lab's Wireless units, on the laptop that already drives them, without a firmware change.
+First robot target is the [Reachy Mini](https://huggingface.co/docs/reachy_mini), including any local LLM dashboard already used with the robots. The core does not depend on Reachy. The same Layer 1 code is meant to run on Reachy Mini Wireless units, on the laptop that already drives them, without a firmware change.
 
-Dr. Jaime Banks confirmed the lab setup in November 2026: three Reachy Mini Wireless units, run from Dio's laptop, plus a dashboard Dio built for LLM connections. The lab's original Reachy (its own computer, unused for months) is out of scope. Talk to Dio before adding glue. Start with a reversible sidecar, or one sandbox unit if she agrees, so the other robots stay as they are. See `governance/DIO_DASHBOARD_INTEGRATION_PLAN.md`.
+A typical lab setup is Reachy Mini Wireless units, run from a robot host laptop, plus a local dashboard for LLM connections. Talk to the dashboard maintainer before adding glue. Start with a reversible sidecar, or one sandbox unit if the lab agrees, so the other robots stay as they are. See `governance/DASHBOARD_INTEGRATION_PLAN.md`.
 
 ### Unpaid research
 
-Unpaid open-source research. Not for sale. No billing, no license keys, no telemetry. If you are in the United States on an F-1 visa, check with your DSO or counsel before paid work or a formal lab deployment.
+Unpaid open-source research. Not for sale. No billing, no license keys, no telemetry.
 
 ## Governance notes
 
 Supporting docs in `governance/`, for a lab or IRB conversation. They do not approve a deployment.
 
-- `governance/NIST_AI_RMF_RISK_REGISTER.md`: NIST AI RMF (Govern, Map, Measure, Manage) risks for LinkLab.
+- `governance/NIST_AI_RMF_RISK_REGISTER.md`: NIST AI RMF (Govern, Map, Measure, Manage) risks for a robotics or HCI research lab.
 - `governance/SYSTEM_MODEL_CARD.md`: parts, intended use, limits, and what stays in RAM, what is logged, and what may go to an LLM.
-- `governance/PRIVACY_EVAL_REPORT.md`: the 23 November 2026 box results, what is still unmeasured, and how to rerun the commands on Dio's or Edouard's laptop.
-- `governance/DIO_DASHBOARD_INTEGRATION_PLAN.md`: sidecar proxy, SDK middleware, one-unit sandbox, and five questions for Dio.
+- `governance/PRIVACY_EVAL_REPORT.md`: the 23 November 2026 box results, what is still unmeasured, and how to rerun the commands on a lab laptop.
+- `governance/DASHBOARD_INTEGRATION_PLAN.md`: sidecar proxy, SDK middleware, one-unit sandbox, and five questions for the dashboard maintainer.
 
 ## Week-by-week plan
 
-Written after the LinkLab confirmation. Phase 2 (a human-subjects study, or a preprint that uses that data) waits for IRB approval and a faculty sponsor.
+A practical order for a first lab deployment. Phase 2 (a human-subjects study, or a preprint that uses that data) waits for IRB approval and a faculty sponsor.
 
 | Week | Focus | What you should see |
 | --- | --- | --- |
-| 1 | Dio first: discovery checklist, rerun `pytest` and the eval scripts on a laptop, keep the simulator path warm | Answers on her dashboard stack and whether it sends audio or text; pytest green (build box: 27 passed on 23 November 2026, 57 passed on 12 December 2026); her production robots unchanged |
+| 1 | Dashboard maintainer first: discovery checklist, rerun `pytest` and the eval scripts on a laptop, keep the simulator path warm | Answers on the dashboard stack and whether it sends audio or text; pytest green (build box: 27 passed on 23 November 2026, 57 passed on 12 December 2026); production robots unchanged |
 | 2 | Pattern A sidecar against a mock or test endpoint; scripted PII and face stills; optional local STT | A reversible base-URL toggle; mock inbox contains only cleaned text; rollback written down |
-| 3 | If Dio agrees, Pattern C on one sandbox Wireless unit | Side-by-side stills and a verified log from that unit; the other two units untouched; Phase 1 only (no human-subjects study) |
-| 4 | Share `governance/` with Dr. Banks; write up Phase 1 metrics; preprint outline with no human-subjects data | IRB and faculty-sponsor conversation for Phase 2; public repo and this limits section |
+| 3 | If the lab agrees, Pattern C on one sandbox Wireless unit | Side-by-side stills and a verified log from that unit; the other units untouched; Phase 1 only (no human-subjects study) |
+| 4 | Share `governance/` with the lab lead; write up Phase 1 metrics; preprint outline with no human-subjects data | IRB and faculty-sponsor conversation for Phase 2; public repo and this limits section |
 
 ## Project layout
 
@@ -363,7 +363,7 @@ adapters/           pc_demo/ is the live PC dashboard (Adapter #2)
 tests/              pytest, mocked; no robot or daemon
 data/               scripted lines, labeled PII set, synthetic face stills
 models/             YuNet is shipped; Vosk and Whisper download notes are in models/README.md
-governance/         risk register, system card, eval report, Dio plan
+governance/         risk register, system card, eval report, dashboard plan
 results/            23 November 2026 box run, 12 December 2026 V1 run, 13 December 2026 adversarial eval
 docs/images/        roboveil-live-dashboard.png, roboveil-ocr-redaction.png
 verify_log.py       check a log for tampering
@@ -424,7 +424,7 @@ SDK calls, from the official docs (not guessed):
 
 ## Hardware
 
-LinkLab has three Reachy Mini Wireless units (Raspberry Pi CM4, 4 GB), run from Dio's laptop. Run RoboVeil on that laptop first, as a sidecar or a library, not as a process you have to put on all three robots. Face pixelation at a lower resolution is a later on-board target. Local speech-to-text plus pixelation plus the official daemon on 4 GB is probably tight, and it has not been measured on the lab hardware. The original Reachy is out of scope.
+Reachy Mini Wireless units use an onboard Raspberry Pi CM4 (4 GB) and are typically run from a robot host laptop. Run RoboVeil on that laptop first, as a sidecar or a library, not as a process you have to put on every robot. Face pixelation at a lower resolution is a later on-board target. Local speech-to-text plus pixelation plus the official daemon on 4 GB is probably tight, and it has not been measured on lab hardware. Older robot platforms are out of scope.
 
 ## License
 

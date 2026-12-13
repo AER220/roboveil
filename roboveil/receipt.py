@@ -64,7 +64,7 @@ def build_receipt(log_path, inspector_records=None, inspector_path=None, cloud_i
     entity_counts = Counter()
     actions = Counter()
     utterances = sent_utts = kept_local_sentences = 0
-    frames = frames_with_faces = faces = 0
+    frames = frames_with_faces = faces = pii_text_boxes = 0
     log_payload_hashes = set()
     for e in entries:
         det = e.get("detected") or {}
@@ -83,10 +83,12 @@ def build_receipt(log_path, inspector_records=None, inspector_path=None, cloud_i
             n = int(det.get("faces", 0) or 0)
             faces += n
             frames_with_faces += 1 if n else 0
+            pii_text_boxes += int(det.get("pii_text_boxes", 0) or 0)
         elif e.get("event") == "frame_batch":
             frames += int(det.get("frames", 0) or 0)
             frames_with_faces += int(det.get("frames_with_faces", 0) or 0)
             faces += int(det.get("faces", 0) or 0)
+            pii_text_boxes += int(det.get("pii_text_boxes", 0) or 0)
 
     raw_keys_found: set = set()
     _walk_keys(entries, raw_keys_found)
@@ -134,6 +136,7 @@ def build_receipt(log_path, inspector_records=None, inspector_path=None, cloud_i
             "frames_processed": frames,
             "frames_with_faces_blurred": frames_with_faces,
             "faces_blurred": faces,
+            "pii_text_boxes_blurred": pii_text_boxes,
             "raw_frames_sent": 0 if raw_media_total == 0 else None,
         },
         "storage": {
@@ -233,6 +236,7 @@ code {{ font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px
 {_row("Entities redacted or kept local, by type", ents)}
 {_row("Frames processed", v['frames_processed'])}
 {_row("Frames with faces blurred", f"{v['frames_with_faces_blurred']} ({v['faces_blurred']} face detections blurred)")}
+{_row("On-camera PII text boxes covered", v['pii_text_boxes_blurred'])}
 {_row("Raw PII values stored", stored_raw)}
 {_row("Raw frames stored", stored_frames)}
 </table>
