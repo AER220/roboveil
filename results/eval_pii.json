@@ -1,0 +1,514 @@
+{
+  "engine": "regex only",
+  "n_items": 18,
+  "overall": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "tp": 18,
+    "fp": 0,
+    "fn": 0
+  },
+  "by_type": {
+    "ACCOUNT_NUMBER": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    "CREDIT_CARD": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    "DATE_OF_BIRTH": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    "EMAIL_ADDRESS": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    "HEALTH": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    "PHONE_NUMBER": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 4,
+      "fp": 0,
+      "fn": 0
+    },
+    "US_ADDRESS": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 3,
+      "fp": 0,
+      "fn": 0
+    },
+    "US_SSN": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 3,
+      "fp": 0,
+      "fn": 0
+    }
+  },
+  "items": [
+    {
+      "id": "ssn_hyphen",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 47,
+          "end": 58,
+          "type": "US_SSN",
+          "score": 0.85
+        }
+      ],
+      "redacted": "I accidentally said my Social Security number, <US_SSN>, out loud.",
+      "per_type": {
+        "US_SSN": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "ssn_context_digits",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 10,
+          "end": 19,
+          "type": "US_SSN",
+          "score": 0.8
+        }
+      ],
+      "redacted": "My SSN is <US_SSN> and I want that masked.",
+      "per_type": {
+        "US_SSN": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "phone_dashed",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 12,
+          "end": 24,
+          "type": "PHONE_NUMBER",
+          "score": 0.75
+        }
+      ],
+      "redacted": "Please call <PHONE_NUMBER> when you can.",
+      "per_type": {
+        "PHONE_NUMBER": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "phone_parens",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 22,
+          "end": 35,
+          "type": "PHONE_NUMBER",
+          "score": 0.75
+        }
+      ],
+      "redacted": "The office number is (<PHONE_NUMBER> today.",
+      "per_type": {
+        "PHONE_NUMBER": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "email",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 9,
+          "end": 32,
+          "type": "EMAIL_ADDRESS",
+          "score": 0.85
+        }
+      ],
+      "redacted": "Write to <EMAIL_ADDRESS> for the form.",
+      "per_type": {
+        "EMAIL_ADDRESS": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "address",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 19,
+          "end": 35,
+          "type": "US_ADDRESS",
+          "score": 0.7
+        }
+      ],
+      "redacted": "Send the refill to <US_ADDRESS> and leave it at the door.",
+      "per_type": {
+        "US_ADDRESS": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "card_dashed",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 17,
+          "end": 36,
+          "type": "CREDIT_CARD",
+          "score": 0.9
+        }
+      ],
+      "redacted": "The test card is <CREDIT_CARD> which is a well known Visa test number.",
+      "per_type": {
+        "CREDIT_CARD": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "card_spaced",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 21,
+          "end": 40,
+          "type": "CREDIT_CARD",
+          "score": 0.9
+        }
+      ],
+      "redacted": "Another test card is <CREDIT_CARD> in the Mastercard test set.",
+      "per_type": {
+        "CREDIT_CARD": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "multi",
+      "tp": 4,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 5,
+          "end": 17,
+          "type": "PHONE_NUMBER",
+          "score": 0.75
+        },
+        {
+          "start": 25,
+          "end": 48,
+          "type": "EMAIL_ADDRESS",
+          "score": 0.85
+        },
+        {
+          "start": 54,
+          "end": 65,
+          "type": "US_SSN",
+          "score": 0.85
+        },
+        {
+          "start": 67,
+          "end": 83,
+          "type": "US_ADDRESS",
+          "score": 0.7
+        }
+      ],
+      "redacted": "Call <PHONE_NUMBER>, email <EMAIL_ADDRESS>, SSN <US_SSN>, <US_ADDRESS>.",
+      "per_type": {
+        "EMAIL_ADDRESS": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        },
+        "PHONE_NUMBER": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        },
+        "US_ADDRESS": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        },
+        "US_SSN": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "health",
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 19,
+          "end": 28,
+          "type": "HEALTH",
+          "score": 0.6
+        },
+        {
+          "start": 37,
+          "end": 45,
+          "type": "HEALTH",
+          "score": 0.6
+        }
+      ],
+      "redacted": "She said she takes <HEALTH> and has <HEALTH>.",
+      "per_type": {
+        "HEALTH": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 2,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "clean_lab",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [],
+      "redacted": "What time does the lab open tomorrow?",
+      "per_type": {}
+    },
+    {
+      "id": "clean_weather",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [],
+      "redacted": "Is it going to rain this afternoon in the park?",
+      "per_type": {}
+    },
+    {
+      "id": "invalid_luhn",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [],
+      "redacted": "Please ignore 4111-1111-1111-1112 because that checksum is wrong.",
+      "per_type": {}
+    },
+    {
+      "id": "zip_context",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 16,
+          "end": 21,
+          "type": "US_ADDRESS",
+          "score": 0.6
+        }
+      ],
+      "redacted": "The postal code <US_ADDRESS> should be treated as an address part.",
+      "per_type": {
+        "US_ADDRESS": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "account",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 16,
+          "end": 28,
+          "type": "ACCOUNT_NUMBER",
+          "score": 0.45
+        }
+      ],
+      "redacted": "The file number <ACCOUNT_NUMBER> is an account, not a card.",
+      "per_type": {
+        "ACCOUNT_NUMBER": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "dob",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 29,
+          "end": 39,
+          "type": "DATE_OF_BIRTH",
+          "score": 0.5
+        }
+      ],
+      "redacted": "Date of birth on the form is <DATE_OF_BIRTH> and should be removed.",
+      "per_type": {
+        "DATE_OF_BIRTH": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "plus_one_phone",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [
+        {
+          "start": 13,
+          "end": 27,
+          "type": "PHONE_NUMBER",
+          "score": 0.75
+        }
+      ],
+      "redacted": "Reach me at +<PHONE_NUMBER> after five.",
+      "per_type": {
+        "PHONE_NUMBER": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 1,
+          "fp": 0,
+          "fn": 0
+        }
+      }
+    },
+    {
+      "id": "no_false_room",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "predicted": [],
+      "redacted": "Meet me in room 12 at building 4 around 3 pm.",
+      "per_type": {}
+    }
+  ]
+}

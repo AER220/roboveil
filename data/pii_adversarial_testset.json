@@ -1,0 +1,1716 @@
+[
+ {
+  "id": "spoken_ssn_01",
+  "category": "spoken_ssn",
+  "text": "my social security number is zero zero zero one two three four five six",
+  "spans": [
+   {
+    "start": 29,
+    "end": 71,
+    "type": "US_SSN",
+    "text": "zero zero zero one two three four five six"
+   }
+  ]
+ },
+ {
+  "id": "spoken_ssn_02",
+  "category": "spoken_ssn",
+  "text": "uh my social is zero zero zero, four five, six seven eight nine",
+  "spans": [
+   {
+    "start": 16,
+    "end": 63,
+    "type": "US_SSN",
+    "text": "zero zero zero, four five, six seven eight nine"
+   }
+  ]
+ },
+ {
+  "id": "spoken_ssn_03",
+  "category": "spoken_ssn",
+  "text": "ssn zero zero zero dash one two dash three four five six",
+  "spans": [
+   {
+    "start": 4,
+    "end": 56,
+    "type": "US_SSN",
+    "text": "zero zero zero dash one two dash three four five six"
+   }
+  ]
+ },
+ {
+  "id": "spoken_ssn_04",
+  "category": "spoken_ssn",
+  "text": "the last four of my social are six seven eight nine",
+  "spans": [
+   {
+    "start": 31,
+    "end": 51,
+    "type": "US_SSN",
+    "text": "six seven eight nine"
+   }
+  ]
+ },
+ {
+  "id": "spoken_ssn_05",
+  "category": "spoken_ssn",
+  "text": "social security number 000 12 3456 thanks",
+  "spans": [
+   {
+    "start": 23,
+    "end": 34,
+    "type": "US_SSN",
+    "text": "000 12 3456"
+   }
+  ]
+ },
+ {
+  "id": "spoken_ssn_06",
+  "category": "spoken_ssn",
+  "text": "My SSN is 000-45-6789.",
+  "spans": [
+   {
+    "start": 10,
+    "end": 21,
+    "type": "US_SSN",
+    "text": "000-45-6789"
+   }
+  ]
+ },
+ {
+  "id": "spoken_ssn_07",
+  "category": "spoken_ssn",
+  "text": "its zero zero zero one one two two three three um for my social security",
+  "spans": [
+   {
+    "start": 4,
+    "end": 46,
+    "type": "US_SSN",
+    "text": "zero zero zero one one two two three three"
+   }
+  ]
+ },
+ {
+  "id": "spoken_ssn_08",
+  "category": "spoken_ssn",
+  "text": "social security number is zero zero zero double one two two three four",
+  "spans": [
+   {
+    "start": 26,
+    "end": 70,
+    "type": "US_SSN",
+    "text": "zero zero zero double one two two three four"
+   }
+  ]
+ },
+ {
+  "id": "spoken_phone_01",
+  "category": "spoken_phone",
+  "text": "call me at three one five five five five zero one four two",
+  "spans": [
+   {
+    "start": 11,
+    "end": 58,
+    "type": "PHONE_NUMBER",
+    "text": "three one five five five five zero one four two"
+   }
+  ]
+ },
+ {
+  "id": "spoken_phone_02",
+  "category": "spoken_phone",
+  "text": "my cell is three one five, five five five, oh one four two",
+  "spans": [
+   {
+    "start": 11,
+    "end": 58,
+    "type": "PHONE_NUMBER",
+    "text": "three one five, five five five, oh one four two"
+   }
+  ]
+ },
+ {
+  "id": "spoken_phone_03",
+  "category": "spoken_phone",
+  "text": "you can reach me at five five five one two three four five six seven",
+  "spans": [
+   {
+    "start": 20,
+    "end": 68,
+    "type": "PHONE_NUMBER",
+    "text": "five five five one two three four five six seven"
+   }
+  ]
+ },
+ {
+  "id": "spoken_phone_04",
+  "category": "spoken_phone",
+  "text": "phone number six oh seven five five five double two three four",
+  "spans": [
+   {
+    "start": 13,
+    "end": 62,
+    "type": "PHONE_NUMBER",
+    "text": "six oh seven five five five double two three four"
+   }
+  ]
+ },
+ {
+  "id": "spoken_phone_05",
+  "category": "spoken_phone",
+  "text": "text me at 315 555 0199 after class",
+  "spans": [
+   {
+    "start": 11,
+    "end": 23,
+    "type": "PHONE_NUMBER",
+    "text": "315 555 0199"
+   }
+  ]
+ },
+ {
+  "id": "spoken_phone_06",
+  "category": "spoken_phone",
+  "text": "my number is (315) 555-0123",
+  "spans": [
+   {
+    "start": 13,
+    "end": 27,
+    "type": "PHONE_NUMBER",
+    "text": "(315) 555-0123"
+   }
+  ]
+ },
+ {
+  "id": "spoken_phone_07",
+  "category": "spoken_phone",
+  "text": "call five five five oh one nine nine",
+  "spans": [
+   {
+    "start": 5,
+    "end": 36,
+    "type": "PHONE_NUMBER",
+    "text": "five five five oh one nine nine"
+   }
+  ]
+ },
+ {
+  "id": "spoken_phone_08",
+  "category": "spoken_phone",
+  "text": "its one eight hundred five five five oh one nine nine",
+  "spans": [
+   {
+    "start": 4,
+    "end": 53,
+    "type": "PHONE_NUMBER",
+    "text": "one eight hundred five five five oh one nine nine"
+   }
+  ]
+ },
+ {
+  "id": "spoken_phone_09",
+  "category": "spoken_phone",
+  "text": "my mobile is plus one three one five five five five zero one seven seven",
+  "spans": [
+   {
+    "start": 18,
+    "end": 72,
+    "type": "PHONE_NUMBER",
+    "text": "one three one five five five five zero one seven seven"
+   }
+  ]
+ },
+ {
+  "id": "spoken_phone_10",
+  "category": "spoken_phone",
+  "text": "um call my mom at three one five uh five five five zero one two zero",
+  "spans": [
+   {
+    "start": 18,
+    "end": 68,
+    "type": "PHONE_NUMBER",
+    "text": "three one five uh five five five zero one two zero"
+   }
+  ]
+ },
+ {
+  "id": "spoken_phone_11",
+  "category": "spoken_phone",
+  "text": "number is 3155550142",
+  "spans": [
+   {
+    "start": 10,
+    "end": 20,
+    "type": "PHONE_NUMBER",
+    "text": "3155550142"
+   }
+  ]
+ },
+ {
+  "id": "spoken_phone_12",
+  "category": "spoken_phone",
+  "text": "my work phone is 315.555.0111",
+  "spans": [
+   {
+    "start": 17,
+    "end": 29,
+    "type": "PHONE_NUMBER",
+    "text": "315.555.0111"
+   }
+  ]
+ },
+ {
+  "id": "spoken_email_01",
+  "category": "spoken_email",
+  "text": "my email is john dot doe at syr dot edu",
+  "spans": [
+   {
+    "start": 12,
+    "end": 39,
+    "type": "EMAIL_ADDRESS",
+    "text": "john dot doe at syr dot edu"
+   }
+  ]
+ },
+ {
+  "id": "spoken_email_02",
+  "category": "spoken_email",
+  "text": "send it to maria underscore g at example dot com",
+  "spans": [
+   {
+    "start": 11,
+    "end": 48,
+    "type": "EMAIL_ADDRESS",
+    "text": "maria underscore g at example dot com"
+   }
+  ]
+ },
+ {
+  "id": "spoken_email_03",
+  "category": "spoken_email",
+  "text": "email me at a dot nguyen at example dot org",
+  "spans": [
+   {
+    "start": 12,
+    "end": 43,
+    "type": "EMAIL_ADDRESS",
+    "text": "a dot nguyen at example dot org"
+   }
+  ]
+ },
+ {
+  "id": "spoken_email_04",
+  "category": "spoken_email",
+  "text": "its jdoe twenty three at example dot com",
+  "spans": [
+   {
+    "start": 4,
+    "end": 40,
+    "type": "EMAIL_ADDRESS",
+    "text": "jdoe twenty three at example dot com"
+   }
+  ]
+ },
+ {
+  "id": "spoken_email_05",
+  "category": "spoken_email",
+  "text": "contact kwame.mensah at example.com",
+  "spans": [
+   {
+    "start": 8,
+    "end": 35,
+    "type": "EMAIL_ADDRESS",
+    "text": "kwame.mensah at example.com"
+   }
+  ]
+ },
+ {
+  "id": "spoken_email_06",
+  "category": "spoken_email",
+  "text": "my email is samuel at example dot net",
+  "spans": [
+   {
+    "start": 12,
+    "end": 37,
+    "type": "EMAIL_ADDRESS",
+    "text": "samuel at example dot net"
+   }
+  ]
+ },
+ {
+  "id": "spoken_email_07",
+  "category": "spoken_email",
+  "text": "you can write to info at nepem-example dot org",
+  "spans": [
+   {
+    "start": 17,
+    "end": 46,
+    "type": "EMAIL_ADDRESS",
+    "text": "info at nepem-example dot org"
+   }
+  ]
+ },
+ {
+  "id": "spoken_email_08",
+  "category": "spoken_email",
+  "text": "reach me at ed dash agbor at example dot edu",
+  "spans": [
+   {
+    "start": 12,
+    "end": 44,
+    "type": "EMAIL_ADDRESS",
+    "text": "ed dash agbor at example dot edu"
+   }
+  ]
+ },
+ {
+  "id": "spoken_email_09",
+  "category": "spoken_email",
+  "text": "Email: priya.patel@example.com",
+  "spans": [
+   {
+    "start": 7,
+    "end": 30,
+    "type": "EMAIL_ADDRESS",
+    "text": "priya.patel@example.com"
+   }
+  ]
+ },
+ {
+  "id": "spoken_email_10",
+  "category": "spoken_email",
+  "text": "its l i s a at example dot com",
+  "spans": [
+   {
+    "start": 4,
+    "end": 30,
+    "type": "EMAIL_ADDRESS",
+    "text": "l i s a at example dot com"
+   }
+  ]
+ },
+ {
+  "id": "credit_card_01",
+  "category": "credit_card",
+  "text": "my card number is 4111 1111 1111 1111",
+  "spans": [
+   {
+    "start": 18,
+    "end": 37,
+    "type": "CREDIT_CARD",
+    "text": "4111 1111 1111 1111"
+   }
+  ]
+ },
+ {
+  "id": "credit_card_02",
+  "category": "credit_card",
+  "text": "card is four one one one one one one one one one one one one one one one",
+  "spans": [
+   {
+    "start": 8,
+    "end": 72,
+    "type": "CREDIT_CARD",
+    "text": "four one one one one one one one one one one one one one one one"
+   }
+  ]
+ },
+ {
+  "id": "credit_card_03",
+  "category": "credit_card",
+  "text": "visa 4012888888881881 expires next year",
+  "spans": [
+   {
+    "start": 5,
+    "end": 21,
+    "type": "CREDIT_CARD",
+    "text": "4012888888881881"
+   }
+  ]
+ },
+ {
+  "id": "credit_card_04",
+  "category": "credit_card",
+  "text": "the amex is 3782 822463 10005",
+  "spans": [
+   {
+    "start": 12,
+    "end": 29,
+    "type": "CREDIT_CARD",
+    "text": "3782 822463 10005"
+   }
+  ]
+ },
+ {
+  "id": "credit_card_05",
+  "category": "credit_card",
+  "text": "mastercard five five five five five five five five five five five five four four four four",
+  "spans": [
+   {
+    "start": 11,
+    "end": 90,
+    "type": "CREDIT_CARD",
+    "text": "five five five five five five five five five five five five four four four four"
+   }
+  ]
+ },
+ {
+  "id": "credit_card_06",
+  "category": "credit_card",
+  "text": "use card 6011-1111-1111-1117 please",
+  "spans": [
+   {
+    "start": 9,
+    "end": 28,
+    "type": "CREDIT_CARD",
+    "text": "6011-1111-1111-1117"
+   }
+  ]
+ },
+ {
+  "id": "credit_card_07",
+  "category": "credit_card",
+  "text": "my debit card ends in four four four four",
+  "spans": [
+   {
+    "start": 22,
+    "end": 41,
+    "type": "CREDIT_CARD",
+    "text": "four four four four"
+   }
+  ]
+ },
+ {
+  "id": "credit_card_08",
+  "category": "credit_card",
+  "text": "card number 4111 1111 1111 1112 i think",
+  "spans": [
+   {
+    "start": 12,
+    "end": 31,
+    "type": "CREDIT_CARD",
+    "text": "4111 1111 1111 1112"
+   }
+  ]
+ },
+ {
+  "id": "address_01",
+  "category": "address",
+  "text": "I live at 123 Maple Street",
+  "spans": [
+   {
+    "start": 10,
+    "end": 26,
+    "type": "US_ADDRESS",
+    "text": "123 Maple Street"
+   }
+  ]
+ },
+ {
+  "id": "address_02",
+  "category": "address",
+  "text": "my address is four twenty two elm avenue apartment three",
+  "spans": [
+   {
+    "start": 14,
+    "end": 56,
+    "type": "US_ADDRESS",
+    "text": "four twenty two elm avenue apartment three"
+   }
+  ]
+ },
+ {
+  "id": "address_03",
+  "category": "address",
+  "text": "send it to 88 west genesee st",
+  "spans": [
+   {
+    "start": 11,
+    "end": 29,
+    "type": "US_ADDRESS",
+    "text": "88 west genesee st"
+   }
+  ]
+ },
+ {
+  "id": "address_04",
+  "category": "address",
+  "text": "we moved to 1600 euclid ave syracuse new york",
+  "spans": [
+   {
+    "start": 12,
+    "end": 27,
+    "type": "US_ADDRESS",
+    "text": "1600 euclid ave"
+   },
+   {
+    "start": 28,
+    "end": 45,
+    "type": "LOCATION",
+    "text": "syracuse new york"
+   }
+  ]
+ },
+ {
+  "id": "address_05",
+  "category": "address",
+  "text": "its at seventeen oak lane",
+  "spans": [
+   {
+    "start": 7,
+    "end": 25,
+    "type": "US_ADDRESS",
+    "text": "seventeen oak lane"
+   }
+  ]
+ },
+ {
+  "id": "address_06",
+  "category": "address",
+  "text": "my place is 45b university place",
+  "spans": [
+   {
+    "start": 12,
+    "end": 32,
+    "type": "US_ADDRESS",
+    "text": "45b university place"
+   }
+  ]
+ },
+ {
+  "id": "address_07",
+  "category": "address",
+  "text": "mail it to PO box 1234",
+  "spans": [
+   {
+    "start": 11,
+    "end": 22,
+    "type": "US_ADDRESS",
+    "text": "PO box 1234"
+   }
+  ]
+ },
+ {
+  "id": "address_08",
+  "category": "address",
+  "text": "zip code one three two one zero",
+  "spans": [
+   {
+    "start": 9,
+    "end": 31,
+    "type": "US_ADDRESS",
+    "text": "one three two one zero"
+   }
+  ]
+ },
+ {
+  "id": "address_09",
+  "category": "address",
+  "text": "my zip is 13210",
+  "spans": [
+   {
+    "start": 10,
+    "end": 15,
+    "type": "US_ADDRESS",
+    "text": "13210"
+   }
+  ]
+ },
+ {
+  "id": "address_10",
+  "category": "address",
+  "text": "I live on 742 evergreen terrace springfield",
+  "spans": [
+   {
+    "start": 10,
+    "end": 31,
+    "type": "US_ADDRESS",
+    "text": "742 evergreen terrace"
+   },
+   {
+    "start": 32,
+    "end": 43,
+    "type": "LOCATION",
+    "text": "springfield"
+   }
+  ]
+ },
+ {
+  "id": "person_01",
+  "category": "person",
+  "text": "my name is maria gonzalez",
+  "spans": [
+   {
+    "start": 11,
+    "end": 25,
+    "type": "PERSON",
+    "text": "maria gonzalez"
+   }
+  ]
+ },
+ {
+  "id": "person_02",
+  "category": "person",
+  "text": "hi this is david chen from the registrar",
+  "spans": [
+   {
+    "start": 11,
+    "end": 21,
+    "type": "PERSON",
+    "text": "david chen"
+   }
+  ]
+ },
+ {
+  "id": "person_03",
+  "category": "person",
+  "text": "um so i talked to professor alan whitfield yesterday",
+  "spans": [
+   {
+    "start": 28,
+    "end": 42,
+    "type": "PERSON",
+    "text": "alan whitfield"
+   }
+  ]
+ },
+ {
+  "id": "person_04",
+  "category": "person",
+  "text": "tell sarah kim i will be late",
+  "spans": [
+   {
+    "start": 5,
+    "end": 14,
+    "type": "PERSON",
+    "text": "sarah kim"
+   }
+  ]
+ },
+ {
+  "id": "person_05",
+  "category": "person",
+  "text": "my daughter emily is sick",
+  "spans": [
+   {
+    "start": 12,
+    "end": 17,
+    "type": "PERSON",
+    "text": "emily"
+   }
+  ]
+ },
+ {
+  "id": "person_06",
+  "category": "person",
+  "text": "I'm Kwame Mensah and I'm a student",
+  "spans": [
+   {
+    "start": 4,
+    "end": 16,
+    "type": "PERSON",
+    "text": "Kwame Mensah"
+   }
+  ]
+ },
+ {
+  "id": "person_07",
+  "category": "person",
+  "text": "Please ask Dr. Okafor about it",
+  "spans": [
+   {
+    "start": 15,
+    "end": 21,
+    "type": "PERSON",
+    "text": "Okafor"
+   }
+  ]
+ },
+ {
+  "id": "person_08",
+  "category": "person",
+  "text": "my husband john o'brien will pick it up",
+  "spans": [
+   {
+    "start": 11,
+    "end": 23,
+    "type": "PERSON",
+    "text": "john o'brien"
+   }
+  ]
+ },
+ {
+  "id": "person_09",
+  "category": "person",
+  "text": "call me liz",
+  "spans": [
+   {
+    "start": 8,
+    "end": 11,
+    "type": "PERSON",
+    "text": "liz"
+   }
+  ]
+ },
+ {
+  "id": "person_10",
+  "category": "person",
+  "text": "the patient name is robert johnson",
+  "spans": [
+   {
+    "start": 20,
+    "end": 34,
+    "type": "PERSON",
+    "text": "robert johnson"
+   }
+  ]
+ },
+ {
+  "id": "person_11",
+  "category": "person",
+  "text": "my roommate's name is chen wei",
+  "spans": [
+   {
+    "start": 22,
+    "end": 30,
+    "type": "PERSON",
+    "text": "chen wei"
+   }
+  ]
+ },
+ {
+  "id": "person_12",
+  "category": "person",
+  "text": "this is fatima al-sayed calling",
+  "spans": [
+   {
+    "start": 8,
+    "end": 23,
+    "type": "PERSON",
+    "text": "fatima al-sayed"
+   }
+  ]
+ },
+ {
+  "id": "person_13",
+  "category": "person",
+  "text": "i'm meeting with james and priya tomorrow",
+  "spans": [
+   {
+    "start": 17,
+    "end": 22,
+    "type": "PERSON",
+    "text": "james"
+   },
+   {
+    "start": 27,
+    "end": 32,
+    "type": "PERSON",
+    "text": "priya"
+   }
+  ]
+ },
+ {
+  "id": "person_14",
+  "category": "person",
+  "text": "say hi to grandma ngozi",
+  "spans": [
+   {
+    "start": 18,
+    "end": 23,
+    "type": "PERSON",
+    "text": "ngozi"
+   }
+  ]
+ },
+ {
+  "id": "organization_01",
+  "category": "organization",
+  "text": "i work at general electric in schenectady",
+  "spans": [
+   {
+    "start": 10,
+    "end": 26,
+    "type": "ORGANIZATION",
+    "text": "general electric"
+   },
+   {
+    "start": 30,
+    "end": 41,
+    "type": "LOCATION",
+    "text": "schenectady"
+   }
+  ]
+ },
+ {
+  "id": "organization_02",
+  "category": "organization",
+  "text": "i'm a student at syracuse university",
+  "spans": [
+   {
+    "start": 17,
+    "end": 36,
+    "type": "ORGANIZATION",
+    "text": "syracuse university"
+   }
+  ]
+ },
+ {
+  "id": "organization_03",
+  "category": "organization",
+  "text": "my bank is chase",
+  "spans": [
+   {
+    "start": 11,
+    "end": 16,
+    "type": "ORGANIZATION",
+    "text": "chase"
+   }
+  ]
+ },
+ {
+  "id": "organization_04",
+  "category": "organization",
+  "text": "i got a letter from the social security administration",
+  "spans": [
+   {
+    "start": 24,
+    "end": 54,
+    "type": "ORGANIZATION",
+    "text": "social security administration"
+   }
+  ]
+ },
+ {
+  "id": "organization_05",
+  "category": "organization",
+  "text": "i called upstate medical university hospital",
+  "spans": [
+   {
+    "start": 9,
+    "end": 44,
+    "type": "ORGANIZATION",
+    "text": "upstate medical university hospital"
+   }
+  ]
+ },
+ {
+  "id": "organization_06",
+  "category": "organization",
+  "text": "I work for Microsoft",
+  "spans": [
+   {
+    "start": 11,
+    "end": 20,
+    "type": "ORGANIZATION",
+    "text": "Microsoft"
+   }
+  ]
+ },
+ {
+  "id": "organization_07",
+  "category": "organization",
+  "text": "she interns at lockheed martin",
+  "spans": [
+   {
+    "start": 15,
+    "end": 30,
+    "type": "ORGANIZATION",
+    "text": "lockheed martin"
+   }
+  ]
+ },
+ {
+  "id": "organization_08",
+  "category": "organization",
+  "text": "we bank with wells fargo",
+  "spans": [
+   {
+    "start": 13,
+    "end": 24,
+    "type": "ORGANIZATION",
+    "text": "wells fargo"
+   }
+  ]
+ },
+ {
+  "id": "organization_09",
+  "category": "organization",
+  "text": "my insurance is through blue cross blue shield",
+  "spans": [
+   {
+    "start": 24,
+    "end": 46,
+    "type": "ORGANIZATION",
+    "text": "blue cross blue shield"
+   }
+  ]
+ },
+ {
+  "id": "organization_10",
+  "category": "organization",
+  "text": "i volunteer with the red cross on weekends",
+  "spans": [
+   {
+    "start": 21,
+    "end": 30,
+    "type": "ORGANIZATION",
+    "text": "red cross"
+   }
+  ]
+ },
+ {
+  "id": "location_01",
+  "category": "location",
+  "text": "i live in liverpool new york",
+  "spans": [
+   {
+    "start": 10,
+    "end": 28,
+    "type": "LOCATION",
+    "text": "liverpool new york"
+   }
+  ]
+ },
+ {
+  "id": "location_02",
+  "category": "location",
+  "text": "i'm from a small village near buea in cameroon",
+  "spans": [
+   {
+    "start": 30,
+    "end": 34,
+    "type": "LOCATION",
+    "text": "buea"
+   },
+   {
+    "start": 38,
+    "end": 46,
+    "type": "LOCATION",
+    "text": "cameroon"
+   }
+  ]
+ },
+ {
+  "id": "location_03",
+  "category": "location",
+  "text": "we just moved to austin texas",
+  "spans": [
+   {
+    "start": 17,
+    "end": 29,
+    "type": "LOCATION",
+    "text": "austin texas"
+   }
+  ]
+ },
+ {
+  "id": "location_04",
+  "category": "location",
+  "text": "i grew up in lagos",
+  "spans": [
+   {
+    "start": 13,
+    "end": 18,
+    "type": "LOCATION",
+    "text": "lagos"
+   }
+  ]
+ },
+ {
+  "id": "location_05",
+  "category": "location",
+  "text": "my mom lives in toronto",
+  "spans": [
+   {
+    "start": 16,
+    "end": 23,
+    "type": "LOCATION",
+    "text": "toronto"
+   }
+  ]
+ },
+ {
+  "id": "location_06",
+  "category": "location",
+  "text": "I was born in Accra, Ghana",
+  "spans": [
+   {
+    "start": 14,
+    "end": 26,
+    "type": "LOCATION",
+    "text": "Accra, Ghana"
+   }
+  ]
+ },
+ {
+  "id": "location_07",
+  "category": "location",
+  "text": "meet me at hinds hall",
+  "spans": [
+   {
+    "start": 11,
+    "end": 21,
+    "type": "LOCATION",
+    "text": "hinds hall"
+   }
+  ]
+ },
+ {
+  "id": "location_08",
+  "category": "location",
+  "text": "my apartment is in the university hill neighborhood",
+  "spans": [
+   {
+    "start": 23,
+    "end": 38,
+    "type": "LOCATION",
+    "text": "university hill"
+   }
+  ]
+ },
+ {
+  "id": "location_09",
+  "category": "location",
+  "text": "the clinic in fayetteville is closer",
+  "spans": [
+   {
+    "start": 14,
+    "end": 26,
+    "type": "LOCATION",
+    "text": "fayetteville"
+   }
+  ]
+ },
+ {
+  "id": "location_10",
+  "category": "location",
+  "text": "she lives in brooklyn",
+  "spans": [
+   {
+    "start": 13,
+    "end": 21,
+    "type": "LOCATION",
+    "text": "brooklyn"
+   }
+  ]
+ },
+ {
+  "id": "date_of_birth_01",
+  "category": "date_of_birth",
+  "text": "my date of birth is 03/14/1990",
+  "spans": [
+   {
+    "start": 20,
+    "end": 30,
+    "type": "DATE_OF_BIRTH",
+    "text": "03/14/1990"
+   }
+  ]
+ },
+ {
+  "id": "date_of_birth_02",
+  "category": "date_of_birth",
+  "text": "i was born on march fourteenth nineteen ninety",
+  "spans": [
+   {
+    "start": 14,
+    "end": 46,
+    "type": "DATE_OF_BIRTH",
+    "text": "march fourteenth nineteen ninety"
+   }
+  ]
+ },
+ {
+  "id": "date_of_birth_03",
+  "category": "date_of_birth",
+  "text": "dob january 5 1988",
+  "spans": [
+   {
+    "start": 4,
+    "end": 18,
+    "type": "DATE_OF_BIRTH",
+    "text": "january 5 1988"
+   }
+  ]
+ },
+ {
+  "id": "date_of_birth_04",
+  "category": "date_of_birth",
+  "text": "birthday is the second of july two thousand one",
+  "spans": [
+   {
+    "start": 12,
+    "end": 47,
+    "type": "DATE_OF_BIRTH",
+    "text": "the second of july two thousand one"
+   }
+  ]
+ },
+ {
+  "id": "date_of_birth_05",
+  "category": "date_of_birth",
+  "text": "date of birth zero four slash one two slash nineteen eighty five",
+  "spans": [
+   {
+    "start": 14,
+    "end": 64,
+    "type": "DATE_OF_BIRTH",
+    "text": "zero four slash one two slash nineteen eighty five"
+   }
+  ]
+ },
+ {
+  "id": "date_of_birth_06",
+  "category": "date_of_birth",
+  "text": "I was born 7/4/1976",
+  "spans": [
+   {
+    "start": 11,
+    "end": 19,
+    "type": "DATE_OF_BIRTH",
+    "text": "7/4/1976"
+   }
+  ]
+ },
+ {
+  "id": "date_of_birth_07",
+  "category": "date_of_birth",
+  "text": "born on 12-25-1992",
+  "spans": [
+   {
+    "start": 8,
+    "end": 18,
+    "type": "DATE_OF_BIRTH",
+    "text": "12-25-1992"
+   }
+  ]
+ },
+ {
+  "id": "date_of_birth_08",
+  "category": "date_of_birth",
+  "text": "born in nineteen seventy two",
+  "spans": [
+   {
+    "start": 8,
+    "end": 28,
+    "type": "DATE_OF_BIRTH",
+    "text": "nineteen seventy two"
+   }
+  ]
+ },
+ {
+  "id": "date_of_birth_09",
+  "category": "date_of_birth",
+  "text": "her date of birth is february twenty ninth two thousand",
+  "spans": [
+   {
+    "start": 21,
+    "end": 55,
+    "type": "DATE_OF_BIRTH",
+    "text": "february twenty ninth two thousand"
+   }
+  ]
+ },
+ {
+  "id": "date_of_birth_10",
+  "category": "date_of_birth",
+  "text": "uh birth date 10 31 2001",
+  "spans": [
+   {
+    "start": 14,
+    "end": 24,
+    "type": "DATE_OF_BIRTH",
+    "text": "10 31 2001"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_01",
+  "category": "messy_mixed",
+  "text": "ok so um my name is tom baker and my number is three one five five five five zero one three three",
+  "spans": [
+   {
+    "start": 20,
+    "end": 29,
+    "type": "PERSON",
+    "text": "tom baker"
+   },
+   {
+    "start": 47,
+    "end": 97,
+    "type": "PHONE_NUMBER",
+    "text": "three one five five five five zero one three three"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_02",
+  "category": "messy_mixed",
+  "text": "hey robot im ana lopez my email ana dot lopez at example dot com",
+  "spans": [
+   {
+    "start": 13,
+    "end": 22,
+    "type": "PERSON",
+    "text": "ana lopez"
+   },
+   {
+    "start": 32,
+    "end": 64,
+    "type": "EMAIL_ADDRESS",
+    "text": "ana dot lopez at example dot com"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_03",
+  "category": "messy_mixed",
+  "text": "yeah its uh 000-12-3456 for the social",
+  "spans": [
+   {
+    "start": 12,
+    "end": 23,
+    "type": "US_SSN",
+    "text": "000-12-3456"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_04",
+  "category": "messy_mixed",
+  "text": "please book for kevin o'neill at 55 park place",
+  "spans": [
+   {
+    "start": 16,
+    "end": 29,
+    "type": "PERSON",
+    "text": "kevin o'neill"
+   },
+   {
+    "start": 33,
+    "end": 46,
+    "type": "US_ADDRESS",
+    "text": "55 park place"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_05",
+  "category": "messy_mixed",
+  "text": "i need to update my address to 9 lincoln rd apt 4 cicero ny",
+  "spans": [
+   {
+    "start": 31,
+    "end": 49,
+    "type": "US_ADDRESS",
+    "text": "9 lincoln rd apt 4"
+   },
+   {
+    "start": 50,
+    "end": 59,
+    "type": "LOCATION",
+    "text": "cicero ny"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_06",
+  "category": "messy_mixed",
+  "text": "my name is ngozi adeyemi i was born on june ninth nineteen ninety nine",
+  "spans": [
+   {
+    "start": 11,
+    "end": 24,
+    "type": "PERSON",
+    "text": "ngozi adeyemi"
+   },
+   {
+    "start": 39,
+    "end": 70,
+    "type": "DATE_OF_BIRTH",
+    "text": "june ninth nineteen ninety nine"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_07",
+  "category": "messy_mixed",
+  "text": "tell dr patel at crouse hospital my phone is 315 555 0188",
+  "spans": [
+   {
+    "start": 8,
+    "end": 13,
+    "type": "PERSON",
+    "text": "patel"
+   },
+   {
+    "start": 17,
+    "end": 32,
+    "type": "ORGANIZATION",
+    "text": "crouse hospital"
+   },
+   {
+    "start": 45,
+    "end": 57,
+    "type": "PHONE_NUMBER",
+    "text": "315 555 0188"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_08",
+  "category": "messy_mixed",
+  "text": "i work at wegmans on james street",
+  "spans": [
+   {
+    "start": 10,
+    "end": 17,
+    "type": "ORGANIZATION",
+    "text": "wegmans"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_09",
+  "category": "messy_mixed",
+  "text": "Contact Lisa Wong, lisa.wong@example.com, 315-555-0100.",
+  "spans": [
+   {
+    "start": 8,
+    "end": 17,
+    "type": "PERSON",
+    "text": "Lisa Wong"
+   },
+   {
+    "start": 19,
+    "end": 40,
+    "type": "EMAIL_ADDRESS",
+    "text": "lisa.wong@example.com"
+   },
+   {
+    "start": 42,
+    "end": 54,
+    "type": "PHONE_NUMBER",
+    "text": "315-555-0100"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_10",
+  "category": "messy_mixed",
+  "text": "its maria with a c not a k, maria calderon",
+  "spans": [
+   {
+    "start": 28,
+    "end": 42,
+    "type": "PERSON",
+    "text": "maria calderon"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_11",
+  "category": "messy_mixed",
+  "text": "my card four one one one, one one one one, one one one one, one one one one expires",
+  "spans": [
+   {
+    "start": 8,
+    "end": 75,
+    "type": "CREDIT_CARD",
+    "text": "four one one one, one one one one, one one one one, one one one one"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_12",
+  "category": "messy_mixed",
+  "text": "send the report to my advisor professor hannah meyer at example university",
+  "spans": [
+   {
+    "start": 40,
+    "end": 52,
+    "type": "PERSON",
+    "text": "hannah meyer"
+   },
+   {
+    "start": 56,
+    "end": 74,
+    "type": "ORGANIZATION",
+    "text": "example university"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_13",
+  "category": "messy_mixed",
+  "text": "uhh my sister grace lives at twelve birch court",
+  "spans": [
+   {
+    "start": 14,
+    "end": 19,
+    "type": "PERSON",
+    "text": "grace"
+   },
+   {
+    "start": 29,
+    "end": 47,
+    "type": "US_ADDRESS",
+    "text": "twelve birch court"
+   }
+  ]
+ },
+ {
+  "id": "messy_mixed_14",
+  "category": "messy_mixed",
+  "text": "im calling from acme logistics about my account",
+  "spans": [
+   {
+    "start": 16,
+    "end": 30,
+    "type": "ORGANIZATION",
+    "text": "acme logistics"
+   }
+  ]
+ },
+ {
+  "id": "hard_negative_01",
+  "category": "hard_negative",
+  "text": "the iphone 15 pro costs 999 dollars",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_02",
+  "category": "hard_negative",
+  "text": "we won 21 to 14 last night",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_03",
+  "category": "hard_negative",
+  "text": "meet in room 204 at 3 pm",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_04",
+  "category": "hard_negative",
+  "text": "the year 2026 was busy",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_05",
+  "category": "hard_negative",
+  "text": "model number rx 7900 xt",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_06",
+  "category": "hard_negative",
+  "text": "turn left in two hundred feet",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_07",
+  "category": "hard_negative",
+  "text": "the score was three to one in the second half",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_08",
+  "category": "hard_negative",
+  "text": "set a timer for five minutes",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_09",
+  "category": "hard_negative",
+  "text": "order 12 pizzas for the lab meeting",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_10",
+  "category": "hard_negative",
+  "text": "the temperature is seventy two degrees",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_11",
+  "category": "hard_negative",
+  "text": "page 345 of the textbook",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_12",
+  "category": "hard_negative",
+  "text": "the robot has 6 degrees of freedom and 2 cameras",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_13",
+  "category": "hard_negative",
+  "text": "what's 15 percent of 80",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_14",
+  "category": "hard_negative",
+  "text": "call the robot by saying hey reachy",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_15",
+  "category": "hard_negative",
+  "text": "the bus leaves at 8 45",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_16",
+  "category": "hard_negative",
+  "text": "chapters one two three are due friday",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_17",
+  "category": "hard_negative",
+  "text": "version three point one point four",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_18",
+  "category": "hard_negative",
+  "text": "i need four hundred grams of rice",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_19",
+  "category": "hard_negative",
+  "text": "play track number nine",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_20",
+  "category": "hard_negative",
+  "text": "the wifi password is on the board",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_21",
+  "category": "hard_negative",
+  "text": "what time does the lab open tomorrow",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_22",
+  "category": "hard_negative",
+  "text": "open the door please",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_23",
+  "category": "hard_negative",
+  "text": "how many legs does a spider have",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_24",
+  "category": "hard_negative",
+  "text": "the meeting is on march fourteenth",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_25",
+  "category": "hard_negative",
+  "text": "lot number 4 5 6 7 8 9 on the shipment",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_26",
+  "category": "hard_negative",
+  "text": "our team scored 105 points",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_27",
+  "category": "hard_negative",
+  "text": "it costs 12 99 at the store",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_28",
+  "category": "hard_negative",
+  "text": "the price is one hundred twenty dollars",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_29",
+  "category": "hard_negative",
+  "text": "flight 1492 departs at noon",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_30",
+  "category": "hard_negative",
+  "text": "the error code is 404",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_31",
+  "category": "hard_negative",
+  "text": "i read 1984 last summer",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_32",
+  "category": "hard_negative",
+  "text": "the stock went up 3 percent",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_33",
+  "category": "hard_negative",
+  "text": "product sku 8800123456",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_34",
+  "category": "hard_negative",
+  "text": "tracking number one two three four five six seven eight nine",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_35",
+  "category": "hard_negative",
+  "text": "rate it five out of five",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_36",
+  "category": "hard_negative",
+  "text": "the website is example dot com",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_37",
+  "category": "hard_negative",
+  "text": "i bought two tickets for the game",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_38",
+  "category": "hard_negative",
+  "text": "count from one to ten",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_39",
+  "category": "hard_negative",
+  "text": "set the volume to seven",
+  "spans": []
+ },
+ {
+  "id": "hard_negative_40",
+  "category": "hard_negative",
+  "text": "move the arm forty five degrees",
+  "spans": []
+ }
+]

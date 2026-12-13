@@ -1,0 +1,27 @@
+[
+  {
+    "id": "ssn_phone",
+    "text": "Hi robot, please call 315-555-0142. I accidentally said my Social Security number, 000-12-3456.",
+    "expected_cloud_text": "Hi robot, please call <PHONE_NUMBER>. I accidentally said my Social Security number, <US_SSN>."
+  },
+  {
+    "id": "email_address",
+    "text": "Send the refill to 123 Maple Street. My email is alex.morgan@example.com.",
+    "expected_cloud_text": "Send the refill to <US_ADDRESS>. My email is <EMAIL_ADDRESS>."
+  },
+  {
+    "id": "credit_card",
+    "text": "The test card number is 4111-1111-1111-1111 and it should be removed.",
+    "expected_cloud_text": "The test card number is <CREDIT_CARD> and it should be removed."
+  },
+  {
+    "id": "health_keep_local",
+    "text": "I take metformin for diabetes and I feel dizzy today.",
+    "expected_cloud_text": ""
+  },
+  {
+    "id": "clean",
+    "text": "What time does the lab open tomorrow?",
+    "expected_cloud_text": "What time does the lab open tomorrow?"
+  }
+]

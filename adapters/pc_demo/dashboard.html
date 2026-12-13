@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoboVeil PC Demo</title>
+<style>
+:root {
+  --navy:#0b1226; --navy2:#111b3a; --slate:#1e293b; --panel:#ffffff; --ink:#0f172a; --muted:#475569; --line:#dbe3ee;
+  --ok:#065f46; --okbg:#d1fae5; --okline:#10b981; --bad:#991b1b; --badbg:#fee2e2; --amber:#92400e; --amberbg:#fef3c7; --amberline:#f59e0b;
+  --indigo:#312e81; --blue:#2563eb; --page:#eef2f8;
+}
+* { box-sizing: border-box; }
+body { margin:0; font-family: -apple-system, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; background:var(--page); color:var(--ink); font-size:16px; line-height:1.45; }
+header { background:linear-gradient(90deg, var(--navy) 0%, var(--navy2) 100%); color:#fff; padding:14px 28px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; box-shadow:0 2px 12px rgba(2,6,23,.35); border-bottom:3px solid #6366f1; }
+header h1 { font-size:24px; margin:0; letter-spacing:.01em; font-weight:800; }
+header h1 .brand { color:#a5b4fc; }
+header .meta { font-size:13px; color:#94a3b8; margin-left:auto; }
+.pill { display:inline-block; font-size:13px; font-weight:700; padding:5px 12px; border-radius:999px; white-space:nowrap; }
+.ok { background:var(--okbg); color:var(--ok); }
+.bad { background:var(--badbg); color:var(--bad); }
+.neutral { background:#e0e7ff; color:#3730a3; }
+header .neutral { background:#1e2a55; color:#c7d2fe; border:1px solid #3b4a85; }
+header .ok { background:#064e3b; color:#a7f3d0; border:1px solid #10b981; }
+header .bad { background:#7f1d1d; color:#fecaca; border:1px solid #ef4444; }
+main { display:grid; grid-template-columns: 7fr 5fr; gap:20px; padding:20px 28px; max-width:1920px; margin:0 auto; align-items:start; }
+.stack { display:grid; gap:20px; min-width:0; }
+@media (max-width: 1100px) { main { grid-template-columns: 1fr; padding:14px; } }
+section { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; min-width:0; box-shadow:0 4px 18px rgba(15,23,42,.07); }
+section h2 { font-size:18px; margin:0 0 12px; display:flex; justify-content:space-between; align-items:center; gap:8px; font-weight:800; }
+.num { display:inline-block; background:var(--navy2); color:#fff; border-radius:8px; min-width:26px; text-align:center; padding:1px 0; margin-right:10px; font-size:15px; }
+.cams { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.cams figure { margin:0; position:relative; }
+.cams img { width:100%; aspect-ratio: 4/3; object-fit:contain; background:#0b0f1a; border-radius:12px; display:block; box-shadow:0 6px 18px rgba(15,23,42,.28); border:3px solid transparent; }
+.cams .rawfig img { border-color:var(--amberline); }
+.cams .safefig img { border-color:var(--okline); }
+.feedbadge { position:absolute; top:10px; left:10px; z-index:2; font-size:13px; font-weight:800; letter-spacing:.04em; padding:5px 11px; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,.35); }
+.feedbadge.raw { background:#fef3c7; color:#9a3412; border:1px solid #f59e0b; }
+.feedbadge.safe { background:#d1fae5; color:#065f46; border:1px solid #10b981; }
+figcaption { font-size:14px; color:var(--muted); margin-top:8px; }
+.small { font-size:14px; color:var(--muted); }
+textarea { width:100%; min-height:72px; font:inherit; font-size:16px; padding:10px; border:1px solid #b6c2d6; border-radius:10px; }
+button, select, input[type=number] { font:inherit; font-size:14.5px; padding:8px 14px; border-radius:10px; border:1px solid #b6c2d6; background:#fff; cursor:pointer; color:var(--ink); }
+button:hover:not(:disabled) { background:#f1f5f9; }
+button:disabled { opacity:.55; cursor:default; }
+button.primary { background:var(--blue); color:#fff; border-color:var(--blue); font-weight:700; }
+button.primary:hover:not(:disabled) { background:#1d4ed8; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:10px 0; }
+.cmp { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:12px; }
+@media (max-width: 1500px) { .cmp { grid-template-columns:1fr; } }
+.box { border:2px solid var(--line); border-radius:12px; padding:14px; font-size:19px; line-height:1.6; min-height:120px; white-space:pre-wrap; word-break:break-word; }
+.box.rawbox { background:#fffbeb; border-color:#fcd34d; }
+.box.safebox { background:#f0fdf4; border-color:#6ee7b7; }
+.box h3 { margin:0 0 8px; font-size:13px; text-transform:uppercase; letter-spacing:.06em; font-weight:800; }
+.rawbox h3 { color:#9a3412; }
+.safebox h3 { color:#065f46; }
+.box .small { font-size:17px; }
+.idle { color:#64748b; }
+mark { background:#fcd34d; color:#451a03; padding:1px 4px; border-radius:4px; }
+.tok { display:inline-block; background:var(--indigo); color:#fff; font-weight:800; font-size:.82em; letter-spacing:.02em; padding:1px 9px; margin:0 1px; border-radius:999px; font-family: ui-monospace, Menlo, Consolas, monospace; box-shadow:0 1px 4px rgba(49,46,129,.45); }
+.clouderr { display:none; margin-top:12px; padding:10px 12px; border:1px solid var(--amberline); border-left:6px solid #b91c1c; border-radius:10px; background:var(--amberbg); color:#7f1d1d; font-size:15px; font-weight:600; white-space:pre-wrap; word-break:break-word; }
+pre { background:#0b1020; color:#e2e8f0; font-family: ui-monospace, Menlo, Consolas, "Courier New", monospace; font-size:13px; line-height:1.5; padding:12px; border-radius:10px; overflow:auto; max-height:330px; margin:8px 0 0; border:1px solid #1e293b; }
+.rec { border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; font-size:14px; background:#f8fafc; }
+.rec .k { color:var(--muted); }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; word-break:break-all; }
+#inspectorFeed { max-height:430px; overflow:auto; }
+.code { flex:1; min-width:0; background:#0b1020; color:#a5f3fc; padding:12px 14px; border-radius:10px; border:1px solid #1e293b; font-size:14px; }
+footer { font-size:13px; color:var(--muted); padding:0 28px 22px; max-width:1920px; margin:0 auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="brand">Robo</span>Veil &middot; Live PC Demo</h1>
+  <span id="verifyBadge" class="pill neutral">Chain: checking</span>
+  <span id="cloudBadge" class="pill neutral">Cloud: ?</span>
+  <span id="nerBadge" class="pill neutral">NER: ?</span>
+  <span id="rawBytesBadge" class="pill ok">0 raw media bytes</span>
+  <span class="meta" id="sessionMeta"></span>
+</header>
+<main>
+  <section>
+    <h2><span><span class="num">1</span>Camera (side by side)</span><span id="camStatus" class="small"></span></h2>
+    <div class="cams">
+      <figure class="rawfig"><span class="feedbadge raw">RAW &middot; LOCAL ONLY (RAM)</span><img id="rawImg" alt="raw local preview"><figcaption><b>Raw:</b> Local only, stays in RAM. Never sent, never saved.</figcaption></figure>
+      <figure class="safefig"><span class="feedbadge safe">PRIVACY-SAFE &middot; WHAT COULD LEAVE</span><img id="blurImg" alt="face-blurred output"><figcaption><b>What could leave:</b> YuNet face-blurred frame. <span id="faceCount"></span></figcaption></figure>
+    </div>
+    <div class="row">
+      <button id="ocrToggle" onclick="toggleOcr()" disabled>OCR PII text redaction: OFF</button>
+      <span class="small" id="ocrStatus">checking...</span>
+    </div>
+    <div class="row">
+      <label class="small">Camera index</label>
+      <input type="number" id="camIndex" min="0" max="9" value="0" style="width:72px">
+      <button onclick="setCamera()">Switch</button>
+      <button onclick="probeCameras()">Find cameras</button>
+      <span id="camMsg" class="small"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2><span><span class="num">2</span>Speech and text (Jabra 510 or typed)</span><span id="micStatus" class="small"></span></h2>
+    <div class="row">
+      <select id="micSelect"><option value="">default input</option></select>
+      <label class="small">seconds</label><input type="number" id="recSecs" value="5" min="1" max="30" style="width:68px">
+      <button class="primary" id="recBtn" onclick="recordAndSend()">Record, transcribe locally, send</button>
+    </div>
+    <textarea id="utter" placeholder="Type a spoken-style utterance, for example: my name is maria gonzalez and my number is three one five five five five zero one four two"></textarea>
+    <div class="row">
+      <button class="primary" onclick="sendText()">Redact and send</button>
+      <button onclick="sample(0)">Sample: phone</button>
+      <button onclick="sample(1)">Sample: SSN</button>
+      <button onclick="sample(2)">Sample: email</button>
+      <button onclick="sample(3)">Sample: health (kept local)</button>
+    </div>
+    <div class="cmp">
+      <div class="box rawbox"><h3>Local raw transcript (this PC only)</h3><div id="rawText" class="small">nothing yet</div></div>
+      <div class="box safebox"><h3>Redacted text sent to cloud</h3><div id="cloudText" class="small">nothing yet</div></div>
+    </div>
+    <div id="cloudError" class="clouderr" role="alert"></div>
+    <div id="speechMeta" class="small" style="margin-top:10px"></div>
+  </section>
+
+  <section>
+    <h2><span><span class="num">3</span>Outbound payload inspector</span><span id="inspCount" class="small"></span></h2>
+    <div class="small">Every call that leaves this PC: destination, method, sanitized headers, exact redacted body, raw media bytes, and the SHA-256 that is also in the hash-chained log.</div>
+    <div id="inspectorFeed" style="margin-top:12px"><div class="small">No outbound calls yet.</div></div>
+  </section>
+
+  <div class="stack">
+    <section>
+      <h2><span><span class="num">4</span>Privacy / IRB receipt</span><span id="verifyBadge2" class="pill neutral">checking</span></h2>
+      <div class="small" id="verifyMsgs"></div>
+      <div class="row">
+        <button class="primary" onclick="window.open('/api/receipt.html','_blank')">View receipt (Print / Save PDF)</button>
+        <button onclick="location.href='/api/receipt.html?download=1'">Download HTML</button>
+        <button onclick="location.href='/api/receipt.json?download=1'">Download JSON</button>
+        <button onclick="loadReceiptSummary()">Refresh summary</button>
+      </div>
+      <pre id="receiptSummary">Click "Refresh summary" for a live receipt summary.</pre>
+      <div class="small" style="margin-top:10px">RoboVeil is a technical safeguard that helps meet privacy and IRB requirements. It is not legal advice and not automatic legal or IRB compliance.</div>
+    </section>
+    <section>
+      <h2><span><span class="num">5</span>Drop-in OpenAI proxy</span><span id="proxyCount" class="small"></span></h2>
+      <div class="small">Point any Python script, robot controller, or app at RoboVeil. Messages are redacted here, image and audio parts are blocked, and every call shows up in box 3 and the receipt.</div>
+      <div class="row">
+        <code id="proxyLine" class="mono code">OpenAI(base_url="http://localhost:8000/v1", api_key="roboveil-local")</code>
+        <button class="primary" id="proxyCopy" onclick="copyProxy()">Copy</button>
+      </div>
+    </section>
+  </div>
+</main>
+<footer>RoboVeil is free, open-source software (Apache 2.0). Raw camera frames, raw audio, and raw transcripts stay in RAM on this PC; the log keeps counts and hashes only.</footer>
+<script>
+const SAMPLES = [
+  "hi my name is maria gonzalez and you can call me at three one five five five five zero one four two",
+  "my social security number is zero zero zero one two three four five six, can you help with my form",
+  "send the notes to john dot doe at example dot com and i live at 123 maple street",
+  "I take metformin for diabetes. What time does the lab open tomorrow?"
+];
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function sample(i){ document.getElementById('utter').value = SAMPLES[i]; }
+function highlight(text, spans){
+  if(!spans || !spans.length) return esc(text);
+  let out = "", pos = 0;
+  spans.slice().sort((a,b)=>a[0]-b[0]).forEach(([s,e,t])=>{ if(s<pos) return; out += esc(text.slice(pos,s)) + '<mark title="'+esc(t)+'">' + esc(text.slice(s,e)) + '</mark>'; pos = e; });
+  return out + esc(text.slice(pos));
+}
+function tagify(t){ return esc(t).replace(/&lt;([A-Z_]+)&gt;/g, '<span class="tok">&lt;$1&gt;</span>'); }
+function showResult(r){
+  document.getElementById('rawText').innerHTML = highlight(r.raw_transcript_local_only || "", r.spans);
+  const failed = !!r.cloud_error;
+  document.getElementById('cloudText').innerHTML = r.cloud_text ? tagify(r.cloud_text) : '<i class="idle">nothing sent (empty or kept local)</i>';
+  const errBox = document.getElementById('cloudError');
+  if(failed){
+    errBox.style.display = 'block';
+    errBox.textContent = "Cloud error: " + r.cloud_error + ". The redacted text above was prepared locally but the cloud did not answer. See box 3 for the recorded call.";
+    if(r.cloud_text) document.getElementById('cloudText').innerHTML = tagify(r.cloud_text) + '<div class="small" style="margin-top:6px"><i>not delivered: the cloud call failed</i></div>';
+  } else {
+    errBox.style.display = 'none'; errBox.textContent = "";
+  }
+  const counts = Object.entries(r.counts||{}).map(([k,v])=>k+": "+v).join(", ") || "none";
+  let meta = "Detected: " + counts + ". Sentences kept local: " + r.n_kept_local + ".";
+  if(r.cloud_response) meta += " Cloud (" + r.cloud_response.backend + ") answered: " + r.cloud_response.answer;
+  if(r.stt) meta += " STT: " + r.stt + ".";
+  document.getElementById('speechMeta').textContent = meta;
+  refreshInspector(); refreshStatus();
+}
+async function sendText(){
+  const text = document.getElementById('utter').value.trim();
+  if(!text) return;
+  const res = await fetch('/api/redact_and_send', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text, send:true})});
+  const r = await res.json();
+  if(!res.ok){ document.getElementById('speechMeta').textContent = "Error: " + (r.error || res.status); document.getElementById('cloudError').style.display='none'; refreshInspector(); return; }
+  showResult(r);
+}
+async function recordAndSend(){
+  const btn = document.getElementById('recBtn'); const secs = parseFloat(document.getElementById('recSecs').value || "5");
+  const dev = document.getElementById('micSelect').value;
+  btn.disabled = true; btn.textContent = "Recording " + secs + "s...";
+  try {
+    const res = await fetch('/api/record_and_send', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({seconds: secs, device: dev === "" ? null : parseInt(dev), send:true})});
+    const r = await res.json();
+    if(!res.ok){ document.getElementById('speechMeta').textContent = "Mic / STT not ready: " + (r.error || res.status) + " You can still type an utterance above."; }
+    else showResult(r);
+  } finally { btn.disabled = false; btn.textContent = "Record, transcribe locally, send"; }
+}
+async function refreshInspector(){
+  const r = await (await fetch('/api/inspector?limit=20')).json();
+  document.getElementById('inspCount').textContent = r.count + " call(s)";
+  const rawTotal = r.records.reduce((a, x) => a + (x.raw_media_bytes_sent || 0), 0);
+  const rb = document.getElementById('rawBytesBadge');
+  rb.className = "pill " + (rawTotal === 0 ? "ok" : "bad");
+  rb.textContent = rawTotal + " raw media bytes";
+  if(!r.records.length) return;
+  document.getElementById('inspectorFeed').innerHTML = r.records.map(x => {
+    const rawOk = x.raw_media_bytes_sent === 0;
+    return '<div class="rec">' +
+      '<div><b>#' + x.seq + '</b> ' + esc(x.method) + ' <span class="mono">' + esc(x.url) + '</span> <span class="pill ' + (x.status==="blocked"?"bad":"neutral") + '">' + esc(x.status) + '</span></div>' +
+      '<div class="k">' + esc(x.ts) + ' UTC &middot; backend ' + esc(x.backend) + ' &middot; ' + x.body_bytes + ' bytes</div>' +
+      '<div style="margin:6px 0"><span class="pill ' + (rawOk?"ok":"bad") + '">raw_media_bytes_sent: ' + x.raw_media_bytes_sent + '</span></div>' +
+      '<div class="k">payload_sha256 (matches log)</div><div class="mono">' + esc(x.payload_sha256) + '</div>' +
+      '<pre>' + esc(JSON.stringify({headers: x.headers, body: x.body}, null, 2)) + '</pre></div>';
+  }).join("");
+}
+function setBadge(id, ok, text){ const el = document.getElementById(id); el.className = "pill " + (ok ? "ok" : "bad"); el.textContent = text; }
+async function refreshStatus(){
+  try {
+    const s = await (await fetch('/api/status')).json();
+    setBadge('verifyBadge', s.verify.ok, "Chain: " + s.verify.status);
+    setBadge('verifyBadge2', s.verify.ok, "verify_log: " + s.verify.status);
+    document.getElementById('verifyMsgs').textContent = s.verify.messages.join(" | ");
+    const cb = document.getElementById('cloudBadge'); cb.className = "pill neutral"; cb.textContent = "Cloud: " + s.cloud.backend;
+    const nb = document.getElementById('nerBadge'); nb.className = "pill neutral"; nb.textContent = "NER: " + s.ner_backend;
+    document.getElementById('sessionMeta').textContent = "session " + s.session_id + (s.synthetic ? " (synthetic mode)" : "");
+    document.getElementById('camStatus').textContent = (s.camera.source || "") + (s.camera.note && s.camera.note !== "live" ? " (" + s.camera.note + ")" : "");
+    document.getElementById('faceCount').textContent = "Faces in last frame: " + s.camera.faces_in_last_frame + ". Frames processed: " + s.camera.frames_processed + ".";
+    document.getElementById('micStatus').textContent = s.audio.sounddevice ? ("mic ready, STT: " + s.audio.stt) : "mic not available (typing still works)";
+    if(s.proxy) {
+      document.getElementById('proxyCount').textContent = s.proxy.calls + " proxied call(s), " + s.proxy.raw_media_blocked + " media part(s) blocked";
+    }
+    if(s.ocr) {
+      const btn = document.getElementById('ocrToggle');
+      if(s.ocr.available) {
+        btn.disabled = false;
+        btn.textContent = "OCR PII text redaction: " + (s.ocr.enabled ? "ON" : "OFF");
+        btn.className = s.ocr.enabled ? "primary" : "";
+        document.getElementById('ocrStatus').textContent =
+          "PII text boxes last frame: " + s.ocr.pii_text_boxes_last_frame;
+      } else {
+        btn.disabled = true;
+        btn.textContent = "OCR PII text redaction: unavailable";
+        document.getElementById('ocrStatus').textContent = "install rapidocr-onnxruntime to enable";
+      }
+    }
+  } catch(e) {}
+}
+async function loadMics(){
+  const r = await (await fetch('/api/audio/devices')).json();
+  const sel = document.getElementById('micSelect');
+  if(!r.available) return;
+  r.devices.forEach(d => { const o = document.createElement('option'); o.value = d.index; o.textContent = d.index + ": " + d.name + (d.is_jabra ? " (Jabra)" : ""); if(d.index === r.suggested) o.selected = true; sel.appendChild(o); });
+}
+async function setCamera(){
+  const index = parseInt(document.getElementById('camIndex').value || "0");
+  const r = await (await fetch('/api/camera', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({index})})).json();
+  document.getElementById('camMsg').textContent = r.note || ""; refreshStatus();
+}
+async function probeCameras(){
+  document.getElementById('camMsg').textContent = "probing...";
+  const r = await (await fetch('/api/cameras')).json();
+  document.getElementById('camMsg').textContent = r.cameras && r.cameras.length ? "found: " + r.cameras.map(c=>c.index).join(", ") : (r.note || "no cameras found");
+}
+function copyProxy(){
+  const text = document.getElementById('proxyLine').textContent;
+  const done = () => { const b = document.getElementById('proxyCopy'); b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); };
+  if(navigator.clipboard && window.isSecureContext){ navigator.clipboard.writeText(text).then(done); return; }
+  const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch(e) {} document.body.removeChild(ta);
+}
+async function toggleOcr(){
+  await fetch('/api/ocr_toggle', {method:'POST'});
+  refreshStatus();
+}
+async function loadReceiptSummary(){
+  const r = await (await fetch('/api/receipt.json')).json();
+  document.getElementById('receiptSummary').textContent = JSON.stringify({session_id: r.session_id, start_utc: r.session_start_utc, end_utc: r.session_end_utc, outbound: r.outbound, speech_text: r.speech_text, vision: r.vision, chain: {entries: r.chain.entries, chain_root_sha256: r.chain.chain_root_sha256, verify_log: r.chain.verify_log_status}}, null, 2);
+  refreshStatus();
+}
+let frameBusy = false;
+function tickFrames(){
+  if(frameBusy) return; frameBusy = true;
+  const t = Date.now(); let n = 0; const done = () => { if(++n === 2) frameBusy = false; };
+  const a = document.getElementById('rawImg'), b = document.getElementById('blurImg');
+  a.onload = a.onerror = done; b.onload = b.onerror = done;
+  a.src = '/api/frame/raw?t=' + t; b.src = '/api/frame/blurred?t=' + t;
+}
+setInterval(tickFrames, 150);
+setInterval(refreshStatus, 3000);
+setInterval(refreshInspector, 4000);
+document.getElementById('proxyLine').textContent = 'OpenAI(base_url="' + location.origin + '/v1", api_key="roboveil-local")';
+refreshStatus(); refreshInspector(); loadMics();
+</script>
+</body>
+</html>

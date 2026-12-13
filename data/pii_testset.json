@@ -1,0 +1,214 @@
+[
+  {
+    "id": "ssn_hyphen",
+    "text": "I accidentally said my Social Security number, 000-12-3456, out loud.",
+    "spans": [
+      {
+        "start": 47,
+        "end": 58,
+        "type": "US_SSN",
+        "text": "000-12-3456"
+      }
+    ]
+  },
+  {
+    "id": "ssn_context_digits",
+    "text": "My SSN is 000123456 and I want that masked.",
+    "spans": [
+      {
+        "start": 10,
+        "end": 19,
+        "type": "US_SSN",
+        "text": "000123456"
+      }
+    ]
+  },
+  {
+    "id": "phone_dashed",
+    "text": "Please call 315-555-0142 when you can.",
+    "spans": [
+      {
+        "start": 12,
+        "end": 24,
+        "type": "PHONE_NUMBER",
+        "text": "315-555-0142"
+      }
+    ]
+  },
+  {
+    "id": "phone_parens",
+    "text": "The office number is (315) 555-0100 today.",
+    "spans": [
+      {
+        "start": 21,
+        "end": 35,
+        "type": "PHONE_NUMBER",
+        "text": "(315) 555-0100"
+      }
+    ]
+  },
+  {
+    "id": "email",
+    "text": "Write to alex.morgan@example.com for the form.",
+    "spans": [
+      {
+        "start": 9,
+        "end": 32,
+        "type": "EMAIL_ADDRESS",
+        "text": "alex.morgan@example.com"
+      }
+    ]
+  },
+  {
+    "id": "address",
+    "text": "Send the refill to 123 Maple Street and leave it at the door.",
+    "spans": [
+      {
+        "start": 19,
+        "end": 35,
+        "type": "US_ADDRESS",
+        "text": "123 Maple Street"
+      }
+    ]
+  },
+  {
+    "id": "card_dashed",
+    "text": "The test card is 4111-1111-1111-1111 which is a well known Visa test number.",
+    "spans": [
+      {
+        "start": 17,
+        "end": 36,
+        "type": "CREDIT_CARD",
+        "text": "4111-1111-1111-1111"
+      }
+    ]
+  },
+  {
+    "id": "card_spaced",
+    "text": "Another test card is 5555 5555 5555 4444 in the Mastercard test set.",
+    "spans": [
+      {
+        "start": 21,
+        "end": 40,
+        "type": "CREDIT_CARD",
+        "text": "5555 5555 5555 4444"
+      }
+    ]
+  },
+  {
+    "id": "multi",
+    "text": "Call 315-555-0142, email alex.morgan@example.com, SSN 000-12-3456, 123 Maple Street.",
+    "spans": [
+      {
+        "start": 5,
+        "end": 17,
+        "type": "PHONE_NUMBER",
+        "text": "315-555-0142"
+      },
+      {
+        "start": 25,
+        "end": 48,
+        "type": "EMAIL_ADDRESS",
+        "text": "alex.morgan@example.com"
+      },
+      {
+        "start": 54,
+        "end": 65,
+        "type": "US_SSN",
+        "text": "000-12-3456"
+      },
+      {
+        "start": 67,
+        "end": 83,
+        "type": "US_ADDRESS",
+        "text": "123 Maple Street"
+      }
+    ]
+  },
+  {
+    "id": "health",
+    "text": "She said she takes metformin and has diabetes.",
+    "spans": [
+      {
+        "start": 19,
+        "end": 28,
+        "type": "HEALTH",
+        "text": "metformin"
+      },
+      {
+        "start": 37,
+        "end": 45,
+        "type": "HEALTH",
+        "text": "diabetes"
+      }
+    ]
+  },
+  {
+    "id": "clean_lab",
+    "text": "What time does the lab open tomorrow?",
+    "spans": []
+  },
+  {
+    "id": "clean_weather",
+    "text": "Is it going to rain this afternoon in the park?",
+    "spans": []
+  },
+  {
+    "id": "invalid_luhn",
+    "text": "Please ignore 4111-1111-1111-1112 because that checksum is wrong.",
+    "spans": []
+  },
+  {
+    "id": "zip_context",
+    "text": "The postal code 13244 should be treated as an address part.",
+    "spans": [
+      {
+        "start": 16,
+        "end": 21,
+        "type": "US_ADDRESS",
+        "text": "13244"
+      }
+    ]
+  },
+  {
+    "id": "account",
+    "text": "The file number 123456789012 is an account, not a card.",
+    "spans": [
+      {
+        "start": 16,
+        "end": 28,
+        "type": "ACCOUNT_NUMBER",
+        "text": "123456789012"
+      }
+    ]
+  },
+  {
+    "id": "dob",
+    "text": "Date of birth on the form is 01/15/1980 and should be removed.",
+    "spans": [
+      {
+        "start": 29,
+        "end": 39,
+        "type": "DATE_OF_BIRTH",
+        "text": "01/15/1980"
+      }
+    ]
+  },
+  {
+    "id": "plus_one_phone",
+    "text": "Reach me at +1 315-555-0199 after five.",
+    "spans": [
+      {
+        "start": 12,
+        "end": 27,
+        "type": "PHONE_NUMBER",
+        "text": "+1 315-555-0199"
+      }
+    ]
+  },
+  {
+    "id": "no_false_room",
+    "text": "Meet me in room 12 at building 4 around 3 pm.",
+    "spans": []
+  }
+]
