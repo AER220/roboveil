@@ -51,6 +51,16 @@ The Reachy Mini daemon also listens on port 8000. Run the PC demo with `--port 8
 
 Do not move redaction, logging, or proxy logic into these scripts. Call `roboveil` instead.
 
+## Browser extension
+
+`adapters/browser_extension/` is a Chrome extension for the ChatGPT, Gemini, and Claude websites, plus a loopback bridge:
+
+```bash
+python -m adapters.browser_extension          # http://127.0.0.1:8787/demo/
+```
+
+The bridge calls Layer 1 (`PIIEngine`, `ChainLog`, `build_receipt`). The placeholder-to-value map stays in the browser. Load-unpacked steps, the demo page, and the limits are in `adapters/browser_extension/README.md`. The PC demo above remains Adapter #2.
+
 ## Future adapters
 
 Each new target should be a small module or script that:

@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "RoboVeil",
+  "version": "1.0.0",
+  "description": "Redacts personal details in chat prompts on this computer before they are sent. Helps meet privacy and IRB requirements.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt4dQVj9RP75NY/csRtSQhYBq//8L2lcLZF8PzGYag2hvYg88OvU5kr8xkm1C2Ceyep+64s4U2ZukRMMVm/H1lZp4kwIWmi2ljm+X4fOaW1s5hFO3GvyQWHDDHipzA0adRi3QVPxlSolpCP0MTNHeegF+JN4POS2Qa4OIKJ9lETvygdarYeV6HVBVZK3MTGWLszFh18geQrBC1YqntzeJnc2no4BSFwVQ1gO5fob+70ItrnWXBgwyGnnNGienFhO3StpCCc9qSaycXOKOzBVLtE72Hf9Q7bVn3+HdFnplb/FBO8sKHlyEYr0VsHbYGh1ls6/g3eFzz30QcyCuq8L7MQIDAQAB",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*",
+    "https://gemini.google.com/*",
+    "https://claude.ai/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "RoboVeil",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://gemini.google.com/*",
+        "https://claude.ai/*"
+      ],
+      "js": ["redact.js", "page_hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://gemini.google.com/*",
+        "https://claude.ai/*",
+        "http://127.0.0.1/*",
+        "http://localhost/*",
+        "file://*/*"
+      ],
+      "js": ["redact.js", "content.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}

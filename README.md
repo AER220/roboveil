@@ -25,6 +25,7 @@ RoboVeil is a technical safeguard that helps meet privacy and IRB requirements. 
 
 - [PC quick start](#pc-quick-start)
 - [Drop-in OpenAI proxy](#drop-in-openai-proxy)
+- [Browser extension](#browser-extension)
 - [How it works](#how-it-works)
 - [Measured results](#measured-results)
 - [Privacy / IRB receipt and log verification](#privacy-irb-receipt-and-log-verification)
@@ -136,6 +137,14 @@ The base URL can be the API root or the full `/chat/completions` URL. `ROBOVEIL_
 
 An Anthropic-compatible path would belong in Layer 1 (`roboveil/cloud.py`), not in an adapter. It is not implemented.
 
+## Browser extension
+
+`adapters/browser_extension/` is a Chrome extension (Manifest V3) for the ChatGPT, Gemini, and Claude websites. Before a prompt leaves the browser it asks the local RoboVeil core to find personal details and swaps them for placeholders such as `[NAME_1]`. The placeholder map stays in browser memory. When a reply contains a placeholder, the extension shows the stored value on screen only. If the core is not running, a smaller built-in regex is used and the popup says so.
+
+From the repo root, `python -m adapters.browser_extension` serves the demo at `http://127.0.0.1:8787/demo/`. Load the `adapters/browser_extension` folder in Chrome with Load unpacked. Install steps for Windows, the demo, and the limits are in `adapters/browser_extension/README.md`.
+
+RoboVeil helps meet privacy and IRB requirements. The extension does not make a site or a study compliant.
+
 ## How it works
 
 Two layers. Keep them separate.
@@ -149,6 +158,7 @@ Two layers. Keep them separate.
 
 - **Adapter #1:** Reachy Mini (simulator or Wireless) and any local LLM dashboard. First hook to try is Pattern A, a reversible local sidecar. See `governance/DASHBOARD_INTEGRATION_PLAN.md`. Reachy SDK calls today are in `scripts/sim_smoke.py` and the `--sim` path of `scripts/side_by_side.py`.
 - **Adapter #2:** `adapters/pc_demo/`. USB webcam, USB headset, local FastAPI page. That is the dashboard in the screenshots. Webcam, mic, and UI code stay in this folder.
+- **Browser extension:** `adapters/browser_extension/`. Chrome extension for chat websites. It calls the same Layer 1 redaction rules through a loopback bridge. See [Browser extension](#browser-extension).
 - **Later:** a Jetson or Pi camera, another robot, or a phone app, calling the same Layer 1 interface.
 
 ```mermaid
@@ -361,7 +371,7 @@ roboveil/           Layer 1 core (no hardware SDK imports)
   log.py            hash-chained JSONL
 scripts/            eval, bench, and Reachy helpers (SDK only in sim_smoke and side_by_side --sim)
   eval_pii_adversarial.py, build_pii_adversarial_testset.py
-adapters/           pc_demo/ is the live PC dashboard (Adapter #2)
+adapters/           pc_demo/ is the live PC dashboard (Adapter #2); browser_extension/ is the Chrome extension
 tests/              pytest, mocked; no robot or daemon
 data/               scripted lines, labeled PII set, synthetic face stills
 models/             YuNet is shipped; Vosk and Whisper download notes are in models/README.md

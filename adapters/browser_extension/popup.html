@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>RoboVeil</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <h1>RoboVeil</h1>
+    <p>Local redaction for chat prompts in this browser.</p>
+  </header>
+  <section class="row">
+    <label for="enabled">Protection</label>
+    <input id="enabled" type="checkbox">
+    <span id="enabled-label">On</span>
+  </section>
+  <section>
+    <h2>Mode</h2>
+    <p id="mode" class="pill">Checking the local bridge...</p>
+  </section>
+  <section>
+    <h2>Items redacted this session</h2>
+    <p id="count" class="count">0</p>
+  </section>
+  <section>
+    <h2>Latest receipt entries</h2>
+    <ul id="entries"></ul>
+    <p id="verify" class="quiet"></p>
+  </section>
+  <footer>
+    <p>RoboVeil helps meet privacy and IRB requirements. It does not make a study compliant, and a receipt is not an IRB approval.</p>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>
