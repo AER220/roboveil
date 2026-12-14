@@ -1,0 +1,139 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const c = require("./extension/composer.js");
+
+const PAIRS = [
+  { value: "Jane Doe", token: "[NAME_1]" },
+  { value: "jane@example.com", token: "[EMAIL_1]" },
+  { value: "315-555-0100", token: "[PHONE_1]" },
+  { value: "12 Main St", token: "[ADDRESS_1]" }
+];
+const ORIGINAL = "My name is Jane Doe, email jane@example.com, call 315-555-0100, I live at 12 Main St";
+const REDACTED = "My name is [NAME_1], email [EMAIL_1], call [PHONE_1], I live at [ADDRESS_1]";
+
+test("a ProseMirror-style readback with placeholders is verified", () => {
+  const decision = c.decideComposerSend({
+    enabled: true,
+    ok: true,
+    original: ORIGINAL,
+    redacted: REDACTED,
+    readback: REDACTED + "\n",
+    pairs: PAIRS,
+    count: 4
+  });
+  assert.equal(decision.action, "allow");
+  assert.equal(decision.verified, true);
+  assert.equal(decision.count, 4);
+});
+
+test("a text box that still shows the email is blocked", () => {
+  const decision = c.decideComposerSend({
+    enabled: true,
+    ok: true,
+    original: ORIGINAL,
+    redacted: REDACTED,
+    readback: ORIGINAL,
+    pairs: PAIRS,
+    count: 4
+  });
+  assert.equal(decision.action, "block");
+  assert.equal(decision.verified, false);
+});
+
+test("redaction failure blocks and an empty box is allowed", () => {
+  assert.equal(c.decideComposerSend({ enabled: true, ok: false, original: ORIGINAL, pairs: PAIRS }).action, "block");
+  assert.equal(c.decideComposerSend({ enabled: true, ok: true, original: "  ", redacted: "", readback: "", pairs: [] }).action, "allow");
+  assert.equal(c.decideComposerSend({ enabled: false, ok: true, original: ORIGINAL, readback: ORIGINAL, pairs: PAIRS }).action, "allow");
+});
+
+test("scrub replaces raw values in a request body", () => {
+  const body = JSON.stringify({ parts: [ORIGINAL] });
+  const next = c.scrubBody(body, PAIRS);
+  assert.equal(next.includes("Jane Doe"), false);
+  assert.equal(next.includes("jane@example.com"), false);
+  assert.equal(next.includes("[NAME_1]"), true);
+  const decision = c.decideNetwork({ method: "POST", readable: true, body: body, pairs: PAIRS, pending: true, ageMs: 10 });
+  assert.equal(decision.action, "allow");
+  assert.equal(decision.changed, true);
+  assert.equal(decision.body.includes("315-555-0100"), false);
+});
+
+test("an unreadable body is blocked unless the composer was just verified", () => {
+  const blocked = c.decideNetwork({
+    method: "POST", readable: false, pairs: PAIRS, pending: true, composerVerified: false, ageMs: 100
+  });
+  assert.equal(blocked.action, "block");
+  const allowed = c.decideNetwork({
+    method: "POST", readable: false, pairs: PAIRS, pending: true, composerVerified: true, ageMs: 100
+  });
+  assert.equal(allowed.action, "allow");
+  assert.equal(allowed.where, "composer");
+  const stale = c.decideNetwork({
+    method: "POST", readable: false, pairs: PAIRS, pending: true, composerVerified: true, ageMs: 9000
+  });
+  assert.equal(stale.action, "block");
+});
+
+test("mail hosts are recognized and a normal mail Send is not an AI button", () => {
+  assert.equal(c.isMailHost("mail.google.com"), true);
+  assert.equal(c.isMailHost("outlook.office.com"), true);
+  assert.equal(c.isMailHost("chatgpt.com"), false);
+});
+
+test("kept values are not copied into the receipt event", () => {
+  const record = c.buildKeptRecord({
+    confirmed: true,
+    outgoing: "My name is [NAME_1], email [EMAIL_1]",
+    items: [
+      { placeholder: "[NAME_1]", entityType: "PERSON", value: "Jane Doe" },
+      { placeholder: "[EMAIL_1]", entityType: "EMAIL_ADDRESS", value: "jane@example.com" }
+    ]
+  });
+  assert.equal(record.verified, true);
+  assert.equal(record.outgoing.includes("Jane Doe"), false);
+  const event = c.bridgeEventFromSend(record, "chatgpt.com", "core");
+  const blob = JSON.stringify(event);
+  assert.equal(blob.includes("Jane Doe"), false);
+  assert.equal(blob.includes("jane@example.com"), false);
+  assert.equal(blob.includes("[NAME_1]"), false);
+  assert.equal(event.counts.PERSON, 1);
+  assert.equal(event.counts.EMAIL_ADDRESS, 1);
+  assert.deepEqual(Object.keys(event).sort(), ["counts", "host", "mode"]);
+});
+
+test("a readable body that still contains a raw value is blocked", () => {
+  const decision = c.decideNetwork({
+    method: "POST",
+    readable: true,
+    body: "hello Jane Doe",
+    pairs: [{ value: "Jane Doe", token: "" }],
+    pending: true,
+    ageMs: 10
+  });
+  assert.equal(decision.action, "block");
+});
+
+test("extra spaces still count as the original value", () => {
+  const decision = c.decideComposerSend({
+    enabled: true,
+    ok: true,
+    original: "Hi my name is  Jane Doe",
+    redacted: "Hi my name is  [NAME_1]",
+    readback: "Hi my name is Jane Doe",
+    pairs: [{ value: "Jane  Doe", token: "[NAME_1]" }],
+    count: 1
+  });
+  assert.equal(decision.action, "block");
+});
+
+test("repeated blocked sends collapse into one row", () => {
+  const blocked = { blocked: true, verified: false, items: [{ placeholder: "[NAME_1]", value: "Jane Doe" }] };
+  let sends = c.collapseKept([], blocked);
+  sends = c.collapseKept(sends, blocked);
+  sends = c.collapseKept(sends, blocked);
+  assert.equal(sends.length, 1);
+  assert.equal(sends[0].repeat, 3);
+  sends = c.collapseKept(sends, { blocked: false, verified: true, items: blocked.items });
+  assert.equal(sends.length, 2);
+  assert.equal(sends[0].verified, true);
+});

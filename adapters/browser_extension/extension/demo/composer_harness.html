@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en" data-roboveil-composer="1">
+<head>
+  <meta charset="utf-8">
+  <title>RoboVeil composer harness</title>
+  <style>
+    body { font: 16px/1.4 "Segoe UI", Helvetica, Arial, sans-serif; margin: 24px; color: #1f2937; }
+    section { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin: 0 0 16px; max-width: 720px; }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    h2 { font-size: 16px; margin: 0 0 8px; }
+    textarea, .box { width: 100%; min-height: 64px; box-sizing: border-box; font: 15px/1.4 Consolas, monospace; }
+    .box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; white-space: pre-wrap; }
+    button { margin-top: 8px; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 8px; border-radius: 8px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Composer harness</h1>
+  <p>Local stand-in for a chat site. The ProseMirror box keeps its own state and only updates it from beforeinput, the same way ChatGPT's editor does.</p>
+
+  <section>
+    <h2>ProseMirror-style box</h2>
+    <form id="pm-form">
+      <div id="prompt-textarea" class="box" contenteditable="true" role="textbox"></div>
+      <button id="pm-send" type="button" data-testid="send-button">Send</button>
+    </form>
+    <h3>What the site would send</h3>
+    <pre id="pm-sent" data-roboveil-keep="1">none</pre>
+    <h3>What you see in the transcript</h3>
+    <div id="pm-screen">none</div>
+  </section>
+
+  <section>
+    <h2>Textarea box</h2>
+    <form id="plain-form">
+      <textarea id="plain-prompt">My name is Jane Doe, email jane@example.com, call 315-555-0100, I live at 12 Main St</textarea>
+      <button id="plain-send" type="button" aria-label="Send message">Send</button>
+    </form>
+    <pre id="plain-sent" data-roboveil-keep="1">none</pre>
+  </section>
+
+  <section>
+    <h2>Box that refuses edits</h2>
+    <form id="stuck-form">
+      <div id="stuck-box" class="box" contenteditable="true" data-stuck="1"></div>
+      <button id="stuck-send" type="button" aria-label="Send message">Send</button>
+    </form>
+    <pre id="stuck-sent" data-roboveil-keep="1">none</pre>
+  </section>
+
+  <script>
+    var SAMPLE = "My name is Jane Doe, email jane@example.com, call 315-555-0100, I live at 12 Main St";
+
+    function mount(el, stuck) {
+      var state = SAMPLE;
+      function render() { el.textContent = state; }
+      function selected() {
+        var sel = window.getSelection();
+        return sel ? sel.toString() : "";
+      }
+      el.addEventListener("beforeinput", function (ev) {
+        if (stuck) {
+          ev.preventDefault();
+          render();
+          return;
+        }
+        var inputType = ev.inputType || "";
+        if (inputType.indexOf("delete") === 0) {
+          ev.preventDefault();
+          if (selected() === state) state = "";
+          render();
+          return;
+        }
+        if (inputType.indexOf("insert") === 0) {
+          ev.preventDefault();
+          var data = ev.data || "";
+          var selText = selected();
+          if (!state || selText === state) state = data;
+          else if (!selText) state = state + data;
+          else state = data;
+          render();
+        }
+      });
+      render();
+      return function () { return state; };
+    }
+
+    var pmState = mount(document.getElementById("prompt-textarea"), false);
+    var stuckState = mount(document.getElementById("stuck-box"), true);
+
+    function record(sentId, screenId, value) {
+      document.getElementById(sentId).textContent = value;
+      if (screenId) document.getElementById(screenId).textContent = value;
+    }
+
+    document.getElementById("prompt-textarea").addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && !ev.shiftKey && !ev.defaultPrevented) record("pm-sent", "pm-screen", pmState());
+    });
+    document.getElementById("pm-send").addEventListener("click", function (ev) {
+      if (!ev.defaultPrevented) record("pm-sent", "pm-screen", pmState());
+    });
+    document.getElementById("plain-prompt").addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && !ev.shiftKey && !ev.defaultPrevented) {
+        record("plain-sent", "", document.getElementById("plain-prompt").value);
+      }
+    });
+    document.getElementById("plain-send").addEventListener("click", function (ev) {
+      if (!ev.defaultPrevented) record("plain-sent", "", document.getElementById("plain-prompt").value);
+    });
+    document.getElementById("stuck-box").addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && !ev.shiftKey && !ev.defaultPrevented) record("stuck-sent", "", stuckState());
+    });
+    document.getElementById("stuck-send").addEventListener("click", function (ev) {
+      if (!ev.defaultPrevented) record("stuck-sent", "", stuckState());
+    });
+  </script>
+</body>
+</html>

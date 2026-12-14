@@ -294,13 +294,41 @@
       <p class="tagline">Local privacy gateway that scrubs faces, sensitive on-camera text, and spoken personal info on-device before anything reaches a cloud AI model.</p>
       <p class="byline">Built by <a href="https://github.com/AER220">Edouard Agbor</a></p>
       <div class="actions">
-        <a class="btn primary" href="#demo">Watch Demo</a>
+        <a class="btn primary" href="#download">Download the browser extension</a>
+        <a class="btn ghost" href="#demo">Watch Demo</a>
         <a class="btn ghost" href="https://github.com/AER220/roboveil">View Code on GitHub</a>
       </div>
     </div>
   </header>
 
   <main>
+    <section id="download">
+      <div class="wrap">
+        <p class="kicker">Browser extension</p>
+        <h2>Download the browser extension</h2>
+        <p class="lede">Use it on ChatGPT, Gemini, Claude, and the AI prompt boxes in Gmail and Outlook on the web. It works on its own. No Python and no terminal. RoboVeil helps meet privacy and IRB requirements. It does not make a site or a study compliant. Gmail and Outlook already store the mailbox on their servers. RoboVeil redacts what you type into the AI prompt. It does not remove mail that is already there.</p>
+        <div class="actions">
+          <a class="btn solid" href="https://github.com/AER220/roboveil/releases/latest/download/roboveil-chromium.zip">Download for Chrome, Edge, Brave, Comet</a>
+          <a class="btn solid" href="https://github.com/AER220/roboveil/releases/latest/download/roboveil-firefox.xpi">Download for Firefox</a>
+        </div>
+        <p class="fine">The buttons use the latest GitHub release. They work after a version tag is published. One-click install from the Chrome Web Store or Firefox Add-ons comes later. Listing text is in the repo.</p>
+        <ol class="steps">
+          <li>
+            <h3>Chromium browsers</h3>
+            <p>Chrome, Edge, Brave, and Comet use the same zip. Unzip it, open the browser's extensions page, turn on Developer mode, and choose Load unpacked on the unzipped folder.</p>
+          </li>
+          <li>
+            <h3>Firefox</h3>
+            <p>Open <code>about:debugging#/runtime/this-firefox</code>, click Load Temporary Add-on, and choose the <code>.xpi</code> file.</p>
+          </li>
+          <li>
+            <h3>Safari</h3>
+            <p>Not in this download. Safari needs Xcode on a Mac (<code>safari-web-extension-converter</code>). That package is planned.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
     <section id="demo">
       <div class="wrap">
         <h2>Watch it work</h2>
