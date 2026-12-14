@@ -13,6 +13,7 @@ from roboveil.placeholders import ENTITY_LABELS, redact_with_temps
 
 ROOT = Path(__file__).resolve().parent.parent
 EXT = ROOT / "adapters" / "browser_extension"
+UNPACKED = EXT / "extension"
 SAMPLE = "My name is Jane Doe, email jane@example.com, call 315-555-0100, I live at 12 Main St"
 RAW_BITS = ("Jane Doe", "jane@example.com", "315-555-0100", "12 Main St")
 
@@ -57,7 +58,7 @@ def test_placeholder_markers_hide_the_sample():
 
 
 def test_js_labels_match_the_core():
-    text = (EXT / "redact.js").read_text()
+    text = (UNPACKED / "redact.js").read_text()
     for entity, label in ENTITY_LABELS.items():
         assert f'{entity}: "{label}"' in text
 
@@ -164,6 +165,13 @@ def test_origin_allow_list():
     assert origin_allowed("http://127.0.0.1:8787")
     assert not origin_allowed("https://evil.example")
     assert not origin_allowed("http://chatgpt.com")
+
+
+def test_unpacked_folder_has_no_reserved_names():
+    """Chrome refuses Load unpacked when any file or folder name starts with '_'."""
+    assert (UNPACKED / "manifest.json").is_file()
+    bad = [str(p.relative_to(UNPACKED)) for p in UNPACKED.rglob("*") if p.name.startswith("_")]
+    assert bad == [], bad
 
 
 def test_js_redact_and_unmask():

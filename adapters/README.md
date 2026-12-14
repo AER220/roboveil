@@ -59,7 +59,7 @@ Do not move redaction, logging, or proxy logic into these scripts. Call `robovei
 python -m adapters.browser_extension          # http://127.0.0.1:8787/demo/
 ```
 
-The bridge calls Layer 1 (`PIIEngine`, `ChainLog`, `build_receipt`). The placeholder-to-value map stays in the browser. Load-unpacked steps, the demo page, and the limits are in `adapters/browser_extension/README.md`. The PC demo above remains Adapter #2.
+The bridge calls Layer 1 (`PIIEngine`, `ChainLog`, `build_receipt`). The placeholder-to-value map stays in the browser. In Chrome, Load unpacked on `adapters/browser_extension/extension` (the folder with `manifest.json`). The parent folder is the Python bridge. Steps, the demo page, and the limits are in `adapters/browser_extension/README.md`. The PC demo above remains Adapter #2.
 
 ## Future adapters
 

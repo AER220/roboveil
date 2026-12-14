@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const rv = require("./redact.js");
+const rv = require("./extension/redact.js");
 
 const SAMPLE = "My name is Jane Doe, email jane@example.com, call 315-555-0100, I live at 12 Main St";
 

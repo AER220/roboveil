@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 from adapters.browser_extension.bridge import start_server  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-EXT = ROOT / "adapters" / "browser_extension"
+EXT = ROOT / "adapters" / "browser_extension" / "extension"
 SHOTS = Path(os.environ.get("ROBOVEIL_SHOTS", "/tmp/roboveil-shots"))
 
 

@@ -27,7 +27,7 @@ from roboveil.receipt import build_receipt, render_receipt_html, write_receipt
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-DEMO_DIR = HERE / "demo"
+DEMO_DIR = HERE / "extension" / "demo"
 DEFAULT_PORT = 8787
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 CHAT_HOSTS = {"chatgpt.com", "chat.openai.com", "gemini.google.com", "claude.ai"}

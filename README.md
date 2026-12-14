@@ -141,7 +141,7 @@ An Anthropic-compatible path would belong in Layer 1 (`roboveil/cloud.py`), not 
 
 `adapters/browser_extension/` is a Chrome extension (Manifest V3) for the ChatGPT, Gemini, and Claude websites. Before a prompt leaves the browser it asks the local RoboVeil core to find personal details and swaps them for placeholders such as `[NAME_1]`. The placeholder map stays in browser memory. When a reply contains a placeholder, the extension shows the stored value on screen only. If the core is not running, a smaller built-in regex is used and the popup says so.
 
-From the repo root, `python -m adapters.browser_extension` serves the demo at `http://127.0.0.1:8787/demo/`. Load the `adapters/browser_extension` folder in Chrome with Load unpacked. Install steps for Windows, the demo, and the limits are in `adapters/browser_extension/README.md`.
+From the repo root, `python -m adapters.browser_extension` serves the demo at `http://127.0.0.1:8787/demo/`. Load the `adapters/browser_extension/extension` folder in Chrome with Load unpacked (the parent folder has Python files Chrome will reject). Install steps for Windows, the demo, and the limits are in `adapters/browser_extension/README.md`.
 
 RoboVeil helps meet privacy and IRB requirements. The extension does not make a site or a study compliant.
 

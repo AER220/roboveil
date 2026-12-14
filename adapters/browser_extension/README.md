@@ -23,10 +23,12 @@ The placeholder map is kept in `chrome.storage.session` for this browser session
 3. Go to `chrome://extensions`.
 4. Turn on Developer mode (the switch at the top right).
 5. Click Load unpacked.
-6. Select the `adapters\browser_extension` folder. That is the folder that contains `manifest.json`, not the whole repo.
+6. Select the `adapters\browser_extension\extension` folder. That is the folder that contains `manifest.json`. Do not select `adapters\browser_extension` itself, and do not select the whole repo.
 7. Pin RoboVeil if you want the popup one click away. The toolbar badge reads `CORE`, `REGEX`, or `OFF`.
 
-The same Load unpacked steps work on macOS and Linux. Choose the `adapters/browser_extension` folder.
+The same Load unpacked steps work on macOS and Linux. Choose the `adapters/browser_extension/extension` folder.
+
+Chrome refuses the load if any file or folder in that directory starts with `_`. The error looks like: `Cannot load extension with file or directory name __init__.py. Filenames starting with "_" are reserved for use by the system.` `__pycache__` fails the same way. The Python bridge (`bridge.py`, `__init__.py`, `__main__.py`) stays in `adapters\browser_extension`, one level up. Running `python -m adapters.browser_extension` can create `adapters\browser_extension\__pycache__`. That cache is outside the folder you load. If a `__pycache__` folder ever shows up inside `extension`, delete it, then click Load unpacked again.
 
 ## Try the demo page
 
@@ -52,7 +54,7 @@ The popup mode should say Core, the session count should go up, and a receipt li
 
 Stop the bridge (Ctrl+C) and press Send again. The badge should switch to fallback regex. The same sample sentence still redacts. Receipt lines are written only while the bridge is running, because the hash-chained log lives with the core. Session logs go under `outputs/browser_extension/`.
 
-You can also open `adapters\browser_extension\demo\test_page.html` as a file. In `chrome://extensions`, open RoboVeil details and turn on Allow access to file URLs. The bridge URL above is the path the tests use.
+You can also open `adapters\browser_extension\extension\demo\test_page.html` as a file. In `chrome://extensions`, open RoboVeil details and turn on Allow access to file URLs. The bridge URL above is the path the tests use.
 
 ## How the two modes differ
 
@@ -100,11 +102,17 @@ python -m pytest tests/test_browser_extension_demo.py
 
 ## Files
 
-- `manifest.json`: Manifest V3. ChatGPT, Gemini, Claude, and the local demo.
-- `background.js`: service worker. Calls the bridge, or the fallback, and stores the map in session memory.
-- `redact.js`: placeholder tokens, fallback detection, unmasking, and request-body rewrite.
-- `content.js`: demo page behavior, the on-page badge, and visible unmasking.
-- `page_hook.js`: page-world hook for `fetch`, XHR, and WebSocket text frames.
-- `popup.html`: on/off, mode, session count, receipt lines.
-- `bridge.py`: loopback HTTP server. `GET /health`, `POST /api/redact`, `POST /api/event`, `GET /api/receipt`, `GET /demo/`.
-- `demo/test_page.html`: local chat box used to see a redacted send next to the unmasked screen.
+Chrome loads `extension/` only:
+
+- `extension/manifest.json`: Manifest V3. ChatGPT, Gemini, Claude, and the local demo.
+- `extension/background.js`: service worker. Calls the bridge, or the fallback, and stores the map in session memory.
+- `extension/redact.js`: placeholder tokens, fallback detection, unmasking, and request-body rewrite.
+- `extension/content.js`: demo page behavior, the on-page badge, and visible unmasking.
+- `extension/page_hook.js`: page-world hook for `fetch`, XHR, and WebSocket text frames.
+- `extension/popup.html`: on/off, mode, session count, receipt lines.
+- `extension/demo/test_page.html`: local chat box used to see a redacted send next to the unmasked screen.
+
+Python stays in this folder, next to `extension/`:
+
+- `bridge.py`: loopback HTTP server. `GET /health`, `POST /api/redact`, `POST /api/event`, `GET /api/receipt`, `GET /demo/`. It serves the demo page from `extension/demo/`.
+- `__main__.py`: `python -m adapters.browser_extension`.
