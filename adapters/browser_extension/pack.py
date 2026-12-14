@@ -69,8 +69,8 @@ def write_bundles() -> None:
             parts.append("/* " + name + " */\n" + (EXT / name).read_text())
         return "\n".join(parts) + "\n"
 
-    (EXT / "page_bundle.js").write_text(cat(["redact.js", "composer.js", "page_hook.js"]))
-    (EXT / "ext_bundle.js").write_text(cat(["api.js", "redact.js", "composer.js", "widget.js", "content.js"]))
+    (EXT / "page_bundle.js").write_text(cat(["names.js", "redact.js", "composer.js", "page_hook.js"]))
+    (EXT / "ext_bundle.js").write_text(cat(["names.js", "api.js", "redact.js", "composer.js", "widget.js", "content.js"]))
 
 
 def build() -> tuple[Path, Path]:

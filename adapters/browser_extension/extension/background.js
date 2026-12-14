@@ -2,7 +2,7 @@
    The local Python bridge is optional. It is used when it answers, and only
    counts are posted to it. Real values stay in session storage. */
 
-importScripts("api.js", "redact.js", "composer.js");
+importScripts("names.js", "api.js", "redact.js", "composer.js");
 
 var CORE = "http://127.0.0.1:8787";
 var memory = RoboVeilRedact.emptyMemory();

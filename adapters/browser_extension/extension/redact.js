@@ -271,16 +271,82 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     }
   }
 
+  var NAME_STOP = {
+    monday: 1, tuesday: 1, wednesday: 1, thursday: 1, friday: 1, saturday: 1, sunday: 1,
+    january: 1, february: 1, march: 1, april: 1, may: 1, june: 1, july: 1, august: 1,
+    september: 1, october: 1, november: 1, december: 1,
+    chatgpt: 1, gemini: 1, claude: 1, openai: 1, google: 1, microsoft: 1, apple: 1,
+    university: 1, college: 1, professor: 1, syracuse: 1, hall: 1, street: 1, avenue: 1,
+    the: 1, and: 1, new: 1, york: 1, north: 1, south: 1, east: 1, west: 1,
+    mr: 1, mrs: 1, ms: 1, dr: 1, dear: 1, hi: 1, hello: 1
+  };
+  var STOP_PHRASE = { "syracuse university": 1, "new york": 1, chatgpt: 1 };
+
+  var FIRST = null;
+  function firstNameSet() {
+    if (FIRST) return FIRST;
+    FIRST = Object.create(null);
+    var raw = (typeof globalThis !== "undefined" && globalThis.RoboVeilNames) || "";
+    raw.split(",").forEach(function (name) { if (name) FIRST[name] = 1; });
+    return FIRST;
+  }
+
+  function nameTokensOk(words) {
+    if (!words.length || words.length > 3) return false;
+    var phrase = words.join(" ").toLowerCase();
+    if (STOP_PHRASE[phrase]) return false;
+    var real = 0;
+    for (var i = 0; i < words.length; i++) {
+      var low = words[i].toLowerCase().replace(/\.$/, "");
+      if (NAME_STOP[low] || NAME_BAD[low]) continue;
+      if (!/^[A-Z][A-Za-z'’.-]{1,30}$/.test(words[i])) return false;
+      real += 1;
+    }
+    return real > 0;
+  }
+
   function nameSpans(text, spans) {
-    var re = /\b(?:my name is|name is|call me|i am|i'm)\s+([A-Za-z][A-Za-z'\-]*(?:\s+[A-Za-z][A-Za-z'\-]*){0,2})/gi;
+    var cue = /\b(?:my\s+name\s+is|name\s+is|i\s*am|i['’]?m|this\s+is|call\s+me|signed|regards|thanks|thank\s+you|best|from\s*:|to\s*:|dear|hi|hello)\s+([A-Z][A-Za-z'’.-]*(?:\s+[A-Z][A-Za-z'’.-]*){0,2})/gi;
     var match;
-    while ((match = re.exec(text))) {
+    while ((match = cue.exec(text))) {
       var captured = match[1];
-      var first = captured.split(/\s+/)[0].toLowerCase();
-      if (NAME_BAD[first]) continue;
+      var words = captured.split(/\s+/).filter(Boolean);
+      if (!nameTokensOk(words)) continue;
       var local = match[0].lastIndexOf(captured);
-      var start = match.index + local;
-      pushMatch(spans, start, start + captured.length, "PERSON");
+      pushMatch(spans, match.index + local, match.index + local + captured.length, "PERSON");
+    }
+    var set = firstNameSet();
+    var pair = /\b([A-Z][a-z'’-]{1,20})\s+([A-Z][A-Za-z'’-]{1,30})\b/g;
+    while ((match = pair.exec(text))) {
+      if (!set[match[1].toLowerCase()]) continue;
+      if (!nameTokensOk([match[1], match[2]])) continue;
+      pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
+    }
+    var lines = text.split("\n");
+    var flags = lines.map(function (line) {
+      return /@/.test(line) || /,\s*[A-Z]{2}\s+\d{5}/.test(line) || /(?:\+?\d[\d\s().-]{7,}\d)/.test(line);
+    });
+    var offset = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var near = false;
+      for (var d = -3; d <= 3; d++) if (flags[i + d]) near = true;
+      var trimmed = lines[i].trim();
+      if (near && trimmed && !/@/.test(trimmed) && !/,\s*[A-Z]{2}\s+\d{5}/.test(trimmed)) {
+        var words = trimmed.split(/\s+/);
+        if (nameTokensOk(words)) {
+          var at = text.indexOf(trimmed, offset);
+          if (at >= 0) pushMatch(spans, at, at + trimmed.length, "PERSON");
+        }
+      }
+      offset += lines[i].length + 1;
+    }
+  }
+
+  function addressSpans(text, spans) {
+    var postal = /\b(?:[A-Z][A-Za-z0-9.'-]*\s+){0,4}[A-Z][A-Za-z.'-]+,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g;
+    var match;
+    while ((match = postal.exec(text))) {
+      pushMatch(spans, match.index, match.index + match[0].length, "US_ADDRESS");
     }
   }
 
@@ -306,6 +372,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     cardSpans(text, spans);
     collectRegex(text, /\b\d{8,12}\b/g, "ACCOUNT_NUMBER", spans, false);
     nameSpans(text, spans);
+    addressSpans(text, spans);
     secretSpans(text, spans);
     return mergeSpans(spans);
   }
