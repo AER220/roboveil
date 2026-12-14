@@ -607,9 +607,33 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     }
     addSecret(text, spans, /\b(?:postgres|mongodb|mysql):\/\/[^\s]+/gi, "Database URL");
     cue(/cvv|cvc|security\s+code/gi, /\b(\d{3,4})\b/, "CVV");
+    var meet = /https?:\/\/(?:[\w.-]+\.)?(?:zoom\.us|teams\.microsoft\.com|meet\.google\.com)\/[^\s]+/gi;
+    while ((match = meet.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "MEETING");
   }
 
-  function fallbackSpans(text) {
+  var CUSTOM_STOP = { the: 1, and: 1, for: 1, you: 1, your: 1, this: 1, that: 1, with: 1, from: 1, have: 1, are: 1 };
+
+  function customSpans(text, spans, words) {
+    (words || []).forEach(function (word) {
+      var clean = String(word || "").trim();
+      if (clean.length < 3 || CUSTOM_STOP[clean.toLowerCase()]) return;
+      var escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      var re = new RegExp("\\b" + escaped + "\\b", "gi");
+      var match;
+      while ((match = re.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "CUSTOM");
+    });
+  }
+
+  function healthSpans(text, spans) {
+    var named = false;
+    for (var i = 0; i < spans.length; i++) if (spans[i].entity_type === "PERSON") named = true;
+    if (!named) return;
+    var re = /\b(?:diagnos(?:is|ed)|prescription|prescribed)\b[^.\n]{0,48}/gi;
+    var match;
+    while ((match = re.exec(text))) pushMatch(spans, match.index, match.index + match[0].trim().length, "HEALTH");
+  }
+
+  function fallbackSpans(text, words) {
     text = text || "";
     var spans = [];
     collectRegex(text, /\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/g, "EMAIL_ADDRESS", spans, false);
@@ -624,10 +648,11 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       false
     );
     cardSpans(text, spans);
-    collectRegex(text, /\b\d{8,12}\b/g, "ACCOUNT_NUMBER", spans, false);
     nameSpans(text, spans);
     addressSpans(text, spans);
+    healthSpans(text, spans);
     secretSpans(text, spans);
+    customSpans(text, spans, words);
     return mergeSpans(spans);
   }
 
@@ -1272,12 +1297,16 @@ not touch the DOM, so the node tests can run them.
     "  border: 0; background: transparent; color: #0b4f8a; font-weight: 700; cursor: pointer; padding: 0;",
     "}",
     "button.block { margin-top: 8px; width: 100%; border: 0; border-radius: 10px; padding: 8px 10px; font-weight: 700; cursor: pointer; background: #0c1424; color: white; }",
+    "details.words { margin-top: 10px; font-size: 13px; }",
+    "details.words summary { cursor: pointer; font-weight: 700; color: #122033; }",
+    "textarea, input.term { width: 100%; margin-top: 6px; border: 1px solid #d5dfeb; border-radius: 8px; padding: 6px 8px; font: 13px/1.4 inherit; color: inherit; background: transparent; }",
+    "textarea { min-height: 64px; resize: vertical; }",
     ".send { border-top: 1px solid rgba(213,223,235,.9); margin-top: 10px; padding-top: 10px; }",
     ".empty { color: #3e5166; font-size: 13px; margin: 0; }",
     "@media (prefers-color-scheme: dark) {",
     "  .card { background: color-mix(in srgb, #0c1424 90%, transparent); color: #e7eef6; border-color: rgba(255,255,255,.12); }",
     "  .card h2 { color: #f8fafc; }",
-    "  .sub, .col h3, .empty { color: #d7e3f0; }",
+    "  .sub, .col h3, .empty, details.words summary { color: #d7e3f0; }",
     "  .col { background: rgba(255,255,255,.06); }",
     "  .namechip { background: #1e3a8a; color: #dbeafe; }",
     "  .email { background: #5b21b6; color: #ede9fe; }",
@@ -1378,8 +1407,31 @@ not touch the DOM, so the node tests can run them.
     card.appendChild(sub);
     card.appendChild(protect);
     card.appendChild(swapRow);
+    var words = el("details", "words");
+    var summary = el("summary", "", "Custom words");
+    var company = el("input", "term");
+    company.placeholder = "Company";
+    company.setAttribute("aria-label", "Company");
+    var client = el("input", "term");
+    client.placeholder = "Client";
+    client.setAttribute("aria-label", "Client");
+    var project = el("input", "term");
+    project.placeholder = "Project name";
+    project.setAttribute("aria-label", "Project name");
+    var customBox = el("textarea");
+    customBox.placeholder = "One extra term per line. Leave common words out.";
+    customBox.setAttribute("aria-label", "Custom words");
+    var saveWords = el("button", "block", "Save words");
+    saveWords.type = "button";
+    words.appendChild(summary);
+    words.appendChild(company);
+    words.appendChild(client);
+    words.appendChild(project);
+    words.appendChild(customBox);
+    words.appendChild(saveWords);
     card.appendChild(list);
     card.appendChild(tools);
+    card.appendChild(words);
     shadow.appendChild(pill);
     shadow.appendChild(card);
     (parent || document.documentElement).appendChild(host);
@@ -1462,6 +1514,14 @@ not touch the DOM, so the node tests can run them.
     flip.addEventListener("click", function () {
       if (handlers && handlers.onFlipAll) handlers.onFlipAll();
     });
+    saveWords.addEventListener("click", function () {
+      if (handlers && handlers.onCustom) {
+        handlers.onCustom({
+          customWords: customBox.value.split(/\n+/),
+          workTerms: { company: company.value, client: client.value, project: project.value }
+        });
+      }
+    });
 
     function render(next) {
       state.enabled = next.enabled !== false;
@@ -1469,6 +1529,14 @@ not touch the DOM, so the node tests can run them.
       state.mode = next.mode || "builtin";
       state.count = next.sessionCount || 0;
       state.sends = next.sends || [];
+      if (document.activeElement !== customBox) {
+        customBox.value = (next.customWords || []).join("\n");
+      }
+      if (next.workTerms) {
+        if (document.activeElement !== company) company.value = next.workTerms.company || "";
+        if (document.activeElement !== client) client.value = next.workTerms.client || "";
+        if (document.activeElement !== project) project.value = next.workTerms.project || "";
+      }
       paint();
     }
 
@@ -1877,6 +1945,13 @@ not touch the DOM, so the node tests can run them.
       },
       onFlipAll: function () {
         flipAll(null);
+      },
+      onCustom: function (payload) {
+        RoboVeilApi.sendMessage({
+          type: "setCustom",
+          customWords: payload.customWords || [],
+          workTerms: payload.workTerms || {}
+        }).then(refresh);
       },
       onSendAnyway: function () {
         window.postMessage({ source: "roboveil-content", kind: "send-anyway" }, "*");

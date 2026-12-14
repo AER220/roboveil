@@ -18,6 +18,12 @@ var ready = (async function () {
   enabled = local.enabled !== false;
   swap = local.swap !== false;
   useCore = local.useCore === true;
+  if (Array.isArray(local.customWords)) customWords = local.customWords.slice(0, 40);
+  if (local.workTerms && typeof local.workTerms === "object") {
+    workTerms.company = String(local.workTerms.company || "");
+    workTerms.client = String(local.workTerms.client || "");
+    workTerms.project = String(local.workTerms.project || "");
+  }
   var saved = await RoboVeilApi.storageGet("session", {});
   if (saved.byValue) memory.byValue = saved.byValue;
   if (saved.counters) memory.counters = saved.counters;
@@ -47,6 +53,34 @@ function paintBadge() {
 }
 
 var useCore = false;
+var customWords = [];
+var workTerms = { company: "", client: "", project: "" };
+
+function localState() {
+  return {
+    enabled: enabled,
+    swap: swap,
+    useCore: useCore,
+    customWords: customWords,
+    workTerms: workTerms
+  };
+}
+
+function wordList() {
+  var out = [];
+  function add(word) {
+    var clean = String(word || "").trim();
+    if (clean.length < 3) return;
+    var low = clean.toLowerCase();
+    if (out.some(function (item) { return item.toLowerCase() === low; })) return;
+    out.push(clean);
+  }
+  customWords.forEach(add);
+  add(workTerms.company);
+  add(workTerms.client);
+  add(workTerms.project);
+  return out;
+}
 var coreUp = false;
 
 async function probeCore() {
@@ -80,7 +114,7 @@ async function persist() {
     sessionCount: sessionCount,
     sends: sends.slice(-12)
   });
-  await RoboVeilApi.storageSet("local", { enabled: enabled, swap: swap, useCore: useCore });
+  await RoboVeilApi.storageSet("local", localState());
 }
 
 function sumCounts(results) {
@@ -140,14 +174,14 @@ async function redactWithCore(texts) {
   nerBackend = body.ner_backend || nerBackend;
   return texts.map(function (text, index) {
     var stable = RoboVeilRedact.stabilize(text, body.results[index], memory);
-    if (!stable.ok) return RoboVeilRedact.applySpans(text, RoboVeilRedact.fallbackSpans(text), memory);
+    if (!stable.ok) return RoboVeilRedact.applySpans(text, RoboVeilRedact.fallbackSpans(text, wordList()), memory);
     return stable;
   });
 }
 
 function redactWithBuiltin(texts) {
   return texts.map(function (text) {
-    return RoboVeilRedact.applySpans(text, RoboVeilRedact.fallbackSpans(text), memory);
+    return RoboVeilRedact.applySpans(text, RoboVeilRedact.fallbackSpans(text, wordList()), memory);
   });
 }
 
@@ -230,6 +264,8 @@ function publicStatus(receipt) {
     nerBackend: nerBackend,
     sessionCount: sessionCount,
     sends: sends,
+    customWords: customWords,
+    workTerms: workTerms,
     receipt: receipt || null
   };
 }
@@ -261,7 +297,7 @@ if (root && root.runtime && root.runtime.onMessage) {
     }
     if (message.type === "setEnabled") {
       enabled = message.enabled !== false;
-      RoboVeilApi.storageSet("local", { enabled: enabled, swap: swap, useCore: useCore }).then(function () {
+      RoboVeilApi.storageSet("local", localState()).then(function () {
         paintBadge();
         sendResponse({ ok: true, enabled: enabled, swap: swap });
       });
@@ -269,8 +305,22 @@ if (root && root.runtime && root.runtime.onMessage) {
     }
     if (message.type === "setSwap") {
       swap = message.swap !== false;
-      RoboVeilApi.storageSet("local", { enabled: enabled, swap: swap, useCore: useCore }).then(function () {
+      RoboVeilApi.storageSet("local", localState()).then(function () {
         sendResponse({ ok: true, enabled: enabled, swap: swap });
+      });
+      return true;
+    }
+    if (message.type === "setCustom") {
+      customWords = Array.isArray(message.customWords) ? message.customWords.map(String).slice(0, 40) : customWords;
+      if (message.workTerms && typeof message.workTerms === "object") {
+        workTerms = {
+          company: String(message.workTerms.company || ""),
+          client: String(message.workTerms.client || ""),
+          project: String(message.workTerms.project || "")
+        };
+      }
+      RoboVeilApi.storageSet("local", localState()).then(function () {
+        sendResponse({ ok: true, customWords: customWords, workTerms: workTerms });
       });
       return true;
     }

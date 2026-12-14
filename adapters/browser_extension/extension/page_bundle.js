@@ -517,9 +517,33 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     }
     addSecret(text, spans, /\b(?:postgres|mongodb|mysql):\/\/[^\s]+/gi, "Database URL");
     cue(/cvv|cvc|security\s+code/gi, /\b(\d{3,4})\b/, "CVV");
+    var meet = /https?:\/\/(?:[\w.-]+\.)?(?:zoom\.us|teams\.microsoft\.com|meet\.google\.com)\/[^\s]+/gi;
+    while ((match = meet.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "MEETING");
   }
 
-  function fallbackSpans(text) {
+  var CUSTOM_STOP = { the: 1, and: 1, for: 1, you: 1, your: 1, this: 1, that: 1, with: 1, from: 1, have: 1, are: 1 };
+
+  function customSpans(text, spans, words) {
+    (words || []).forEach(function (word) {
+      var clean = String(word || "").trim();
+      if (clean.length < 3 || CUSTOM_STOP[clean.toLowerCase()]) return;
+      var escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      var re = new RegExp("\\b" + escaped + "\\b", "gi");
+      var match;
+      while ((match = re.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "CUSTOM");
+    });
+  }
+
+  function healthSpans(text, spans) {
+    var named = false;
+    for (var i = 0; i < spans.length; i++) if (spans[i].entity_type === "PERSON") named = true;
+    if (!named) return;
+    var re = /\b(?:diagnos(?:is|ed)|prescription|prescribed)\b[^.\n]{0,48}/gi;
+    var match;
+    while ((match = re.exec(text))) pushMatch(spans, match.index, match.index + match[0].trim().length, "HEALTH");
+  }
+
+  function fallbackSpans(text, words) {
     text = text || "";
     var spans = [];
     collectRegex(text, /\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/g, "EMAIL_ADDRESS", spans, false);
@@ -534,10 +558,11 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       false
     );
     cardSpans(text, spans);
-    collectRegex(text, /\b\d{8,12}\b/g, "ACCOUNT_NUMBER", spans, false);
     nameSpans(text, spans);
     addressSpans(text, spans);
+    healthSpans(text, spans);
     secretSpans(text, spans);
+    customSpans(text, spans, words);
     return mergeSpans(spans);
   }
 

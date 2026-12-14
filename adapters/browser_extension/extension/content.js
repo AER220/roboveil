@@ -396,6 +396,13 @@
       onFlipAll: function () {
         flipAll(null);
       },
+      onCustom: function (payload) {
+        RoboVeilApi.sendMessage({
+          type: "setCustom",
+          customWords: payload.customWords || [],
+          workTerms: payload.workTerms || {}
+        }).then(refresh);
+      },
       onSendAnyway: function () {
         window.postMessage({ source: "roboveil-content", kind: "send-anyway" }, "*");
       }
