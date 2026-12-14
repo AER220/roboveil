@@ -5,7 +5,7 @@ function modeLabel(status) {
     var detail = ner.indexOf("spacy") >= 0 ? "spaCy plus rules" : "local rules";
     return { text: "Core (" + detail + ")", className: "pill core" };
   }
-  return { text: "Fallback regex (core not running)", className: "pill fallback" };
+  return { text: "Built-in (no Python needed)", className: "pill fallback" };
 }
 
 function formatCounts(counts) {
@@ -26,6 +26,8 @@ function render(status) {
   if (status && status.mode === "off") on = false;
   toggle.checked = on;
   label.textContent = on ? "On" : "Off";
+  var swap = document.getElementById("swap");
+  if (swap) swap.checked = !status || status.swap !== false;
   var pill = modeLabel(status);
   mode.textContent = pill.text;
   mode.className = pill.className;
@@ -75,5 +77,13 @@ document.getElementById("enabled").addEventListener("change", function (ev) {
     load();
   });
 });
+var swapBox = document.getElementById("swap");
+if (swapBox) {
+  swapBox.addEventListener("change", function (ev) {
+    chrome.runtime.sendMessage({ type: "setSwap", swap: ev.target.checked }, function () {
+      load();
+    });
+  });
+}
 
 load();

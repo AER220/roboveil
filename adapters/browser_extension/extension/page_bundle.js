@@ -1,0 +1,889 @@
+/* redact.js */
+/* Placeholder assignment, fallback detection, and request-body rewrite.
+
+The core path (local bridge) decides where the personal details are.
+This file turns those spans into [NAME_1] style tokens and keeps the
+map in the object the caller passes in. The fallback regex runs only
+when the bridge is not reachable. It is not a second copy of PIIEngine.
+*/
+(function (root, factory) {
+  var api;
+  try {
+    api = factory();
+  } catch (err) {
+    try { document.documentElement.dataset.redactError = String(err && err.message || err); } catch (e) {}
+    return;
+  }
+  try {
+    if (typeof document === "undefined" && typeof module !== "undefined" && module.exports) module.exports = api;
+  } catch (err2) { /* content scripts keep the global */ }
+  root.RoboVeilRedact = api;
+  try { document.documentElement.dataset.redactOk = "1"; } catch (e2) {}
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  var LABELS = {
+    PERSON: "NAME",
+    EMAIL_ADDRESS: "EMAIL",
+    PHONE_NUMBER: "PHONE",
+    US_ADDRESS: "ADDRESS",
+    LOCATION: "PLACE",
+    ORGANIZATION: "ORG",
+    US_SSN: "ID",
+    CREDIT_CARD: "CARD",
+    ACCOUNT_NUMBER: "ID",
+    DATE_OF_BIRTH: "DOB",
+    HEALTH: "HEALTH"
+  };
+
+  var PRIORITY = {
+    CREDIT_CARD: 5,
+    US_SSN: 5,
+    EMAIL_ADDRESS: 4,
+    PHONE_NUMBER: 4,
+    US_ADDRESS: 3,
+    PERSON: 2,
+    ACCOUNT_NUMBER: 1
+  };
+
+  var TOKEN_RE = /\[[A-Z][A-Z0-9]*_\d+\]/g;
+  var NAME_BAD = {
+    going: 1, gonna: 1, here: 1, from: 1, the: 1, and: 1, email: 1,
+    phone: 1, call: 1, number: 1, at: 1, live: 1, in: 1, on: 1, to: 1,
+    a: 1, an: 1, my: 1, home: 1
+  };
+
+  function emptyMemory() {
+    return { byValue: {}, counters: {}, map: {}, types: {} };
+  }
+
+  function luhnOk(digits) {
+    if (!/^\d{13,19}$/.test(digits)) return false;
+    var sum = 0;
+    var alt = false;
+    for (var i = digits.length - 1; i >= 0; i--) {
+      var n = digits.charCodeAt(i) - 48;
+      if (alt) {
+        n *= 2;
+        if (n > 9) n -= 9;
+      }
+      sum += n;
+      alt = !alt;
+    }
+    return sum % 10 === 0;
+  }
+
+  function pushMatch(spans, start, end, entityType) {
+    if (end <= start) return;
+    spans.push({
+      start: start,
+      end: end,
+      entity_type: entityType,
+      label: LABELS[entityType] || "ID"
+    });
+  }
+
+  function collectRegex(text, re, entityType, spans, useGroup) {
+    re.lastIndex = 0;
+    var match;
+    while ((match = re.exec(text))) {
+      if (!useGroup) {
+        pushMatch(spans, match.index, match.index + match[0].length, entityType);
+        continue;
+      }
+      if (!match[1]) continue;
+      var local = match[0].lastIndexOf(match[1]);
+      var start = match.index + local;
+      pushMatch(spans, start, start + match[1].length, entityType);
+      if (match[0].length === 0) re.lastIndex += 1;
+    }
+  }
+
+  function cardSpans(text, spans) {
+    var re = /\d(?:[ -]?\d){12,18}/g;
+    var match;
+    while ((match = re.exec(text))) {
+      var raw = match[0];
+      var digits = raw.replace(/\D/g, "");
+      if (!luhnOk(digits)) continue;
+      var start = match.index + raw.search(/\d/);
+      var last = 0;
+      for (var i = 0; i < raw.length; i++) {
+        if (raw.charCodeAt(i) >= 48 && raw.charCodeAt(i) <= 57) last = i;
+      }
+      pushMatch(spans, start, match.index + last + 1, "CREDIT_CARD");
+    }
+  }
+
+  function nameSpans(text, spans) {
+    var re = /\b(?:my name is|name is|call me|i am|i'm)\s+([A-Za-z][A-Za-z'\-]*(?:\s+[A-Za-z][A-Za-z'\-]*){0,2})/gi;
+    var match;
+    while ((match = re.exec(text))) {
+      var captured = match[1];
+      var first = captured.split(/\s+/)[0].toLowerCase();
+      if (NAME_BAD[first]) continue;
+      var local = match[0].lastIndexOf(captured);
+      var start = match.index + local;
+      pushMatch(spans, start, start + captured.length, "PERSON");
+    }
+  }
+
+  function fallbackSpans(text) {
+    text = text || "";
+    var spans = [];
+    collectRegex(text, /\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/g, "EMAIL_ADDRESS", spans, false);
+    collectRegex(text, /\b\d{3}-\d{2}-\d{4}\b/g, "US_SSN", spans, false);
+    collectRegex(
+      text,
+      /(?<![\w(])(?:\+?1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]?\d{3}[-.\s]?\d{4}\b/g,
+      "PHONE_NUMBER",
+      spans,
+      false
+    );
+    collectRegex(
+      text,
+      /\b\d{1,6}\s+(?:[A-Za-z][A-Za-z'.]*\s+){1,3}(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|court|ct|place|pl)\b/gi,
+      "US_ADDRESS",
+      spans,
+      false
+    );
+    cardSpans(text, spans);
+    collectRegex(text, /\b\d{8,12}\b/g, "ACCOUNT_NUMBER", spans, false);
+    nameSpans(text, spans);
+    return mergeSpans(spans);
+  }
+
+  function mergeSpans(spans) {
+    var sorted = spans.slice().sort(function (a, b) {
+      if (a.start !== b.start) return a.start - b.start;
+      var len = (b.end - b.start) - (a.end - a.start);
+      if (len !== 0) return len;
+      return (PRIORITY[b.entity_type] || 0) - (PRIORITY[a.entity_type] || 0);
+    });
+    var kept = [];
+    for (var i = 0; i < sorted.length; i++) {
+      var sp = sorted[i];
+      var overlapped = false;
+      for (var k = 0; k < kept.length; k++) {
+        var prev = kept[k];
+        if (sp.start < prev.end && prev.start < sp.end) {
+          if ((PRIORITY[sp.entity_type] || 0) > (PRIORITY[prev.entity_type] || 0)) {
+            kept[k] = sp;
+          }
+          overlapped = true;
+          break;
+        }
+      }
+      if (!overlapped) kept.push(sp);
+    }
+    kept.sort(function (a, b) { return a.start - b.start; });
+    return kept;
+  }
+
+  function remember(memory, label, value, entityType) {
+    var key = label + "\n" + value;
+    if (!memory.types) memory.types = {};
+    if (memory.byValue[key]) {
+      if (entityType) memory.types[memory.byValue[key]] = entityType;
+      return memory.byValue[key];
+    }
+    memory.counters[label] = (memory.counters[label] || 0) + 1;
+    var token = "[" + label + "_" + memory.counters[label] + "]";
+    memory.byValue[key] = token;
+    memory.map[token] = value;
+    memory.types[token] = entityType || "ID";
+    return token;
+  }
+
+  function applySpans(text, spans, memory) {
+    text = text || "";
+    var ordered = mergeSpans(spans || []).slice().sort(function (a, b) { return b.start - a.start; });
+    var redacted = text;
+    var counts = {};
+    var added = 0;
+    for (var i = 0; i < ordered.length; i++) {
+      var sp = ordered[i];
+      if (sp.start < 0 || sp.end > text.length || sp.start >= sp.end) continue;
+      var value = text.slice(sp.start, sp.end);
+      var label = sp.label || LABELS[sp.entity_type] || "ID";
+      var token = remember(memory, label, value, sp.entity_type || "ID");
+      redacted = redacted.slice(0, sp.start) + token + redacted.slice(sp.end);
+      var type = sp.entity_type || "ID";
+      counts[type] = (counts[type] || 0) + 1;
+      added += 1;
+    }
+    return { ok: true, redacted: redacted, counts: counts, added: added, map: memory.map };
+  }
+
+  function stabilize(original, result, memory) {
+    if (!result || typeof result.redacted !== "string" || !Array.isArray(result.items)) {
+      return { ok: false };
+    }
+    var redacted = result.redacted;
+    var counts = {};
+    var added = 0;
+    for (var i = 0; i < result.items.length; i++) {
+      var item = result.items[i];
+      if (!item || typeof item.temp !== "string" || !item.temp) return { ok: false };
+      if (!Number.isInteger(item.start) || !Number.isInteger(item.end)) return { ok: false };
+      if (item.start < 0 || item.end > original.length || item.start >= item.end) return { ok: false };
+      if (redacted.indexOf(item.temp) < 0) return { ok: false };
+      var value = original.slice(item.start, item.end);
+      var label = item.label || LABELS[item.entity_type] || "ID";
+      var token = remember(memory, label, value, item.entity_type || "ID");
+      redacted = redacted.split(item.temp).join(token);
+      var type = item.entity_type || "ID";
+      counts[type] = (counts[type] || 0) + 1;
+      added += 1;
+    }
+    if (redacted.indexOf("\uE000") >= 0 || redacted.indexOf("\uE002") >= 0) return { ok: false };
+    return { ok: true, redacted: redacted, counts: counts, added: added, map: memory.map };
+  }
+
+  function unmask(text, map) {
+    if (!text) return "";
+    if (!map) return text;
+    return String(text).replace(TOKEN_RE, function (token) {
+      return Object.prototype.hasOwnProperty.call(map, token) ? map[token] : token;
+    });
+  }
+
+  function worthScanning(value) {
+    if (typeof value !== "string") return false;
+    if (value.length < 3 || value.length > 50000) return false;
+    return /[@\d]/.test(value) || /\s/.test(value);
+  }
+
+  function collectStrings(value, acc, depth) {
+    if (depth > 8 || value == null) return;
+    if (typeof value === "string") {
+      var trimmed = value.trim();
+      if (trimmed.length > 1 && (trimmed.charAt(0) === "{" || trimmed.charAt(0) === "[")) {
+        try {
+          var inner = JSON.parse(value);
+          var before = acc.length;
+          collectStrings(inner, acc, depth + 1);
+          if (acc.length > before) return;
+        } catch (err) {
+          /* leaf string */
+        }
+      }
+      if (worthScanning(value)) acc.push(value);
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (var i = 0; i < value.length; i++) collectStrings(value[i], acc, depth + 1);
+      return;
+    }
+    if (typeof value === "object") {
+      var keys = Object.keys(value);
+      for (var k = 0; k < keys.length; k++) collectStrings(value[keys[k]], acc, depth + 1);
+    }
+  }
+
+  function replacePairs(raw, pairs) {
+    var out = raw;
+    pairs.sort(function (a, b) { return b[0].length - a[0].length; });
+    for (var i = 0; i < pairs.length; i++) {
+      var original = pairs[i][0];
+      var redacted = pairs[i][1];
+      if (!original || original === redacted) continue;
+      var quotedOld = JSON.stringify(original);
+      var quotedNew = JSON.stringify(redacted);
+      if (out.indexOf(quotedOld) >= 0) {
+        out = out.split(quotedOld).join(quotedNew);
+      }
+      if (original.length >= 4 && out.indexOf(original) >= 0) {
+        out = out.split(original).join(redacted);
+      }
+    }
+    return out;
+  }
+
+  async function redactStructuredString(value, redactTexts) {
+    var trimmed = value.trim();
+    if ((trimmed.charAt(0) === "{" && trimmed.charAt(trimmed.length - 1) === "}") ||
+        (trimmed.charAt(0) === "[" && trimmed.charAt(trimmed.length - 1) === "]")) {
+      try {
+        var parsed = JSON.parse(value);
+        var originals = [];
+        collectStrings(parsed, originals, 0);
+        if (!originals.length) return value;
+        var redacted = await redactTexts(originals);
+        if (!Array.isArray(redacted) || redacted.length !== originals.length) {
+          throw new Error("redact count mismatch");
+        }
+        var pairs = [];
+        for (var i = 0; i < originals.length; i++) {
+          if (originals[i] !== redacted[i]) pairs.push([originals[i], redacted[i]]);
+        }
+        if (!pairs.length) return value;
+        return replacePairs(value, pairs);
+      } catch (err) {
+        if (err && err.message === "redact count mismatch") throw err;
+      }
+    }
+    if (!worthScanning(value)) return value;
+    var one = await redactTexts([value]);
+    if (!Array.isArray(one) || one.length !== 1) throw new Error("redact count mismatch");
+    return one[0];
+  }
+
+  async function rewriteForm(body, redactTexts) {
+    var parts = body.split("&");
+    var out = [];
+    var changed = false;
+    var recognized = false;
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i];
+      var eq = part.indexOf("=");
+      if (eq < 0) {
+        out.push(part);
+        continue;
+      }
+      recognized = true;
+      var key = part.slice(0, eq + 1);
+      var rawVal = part.slice(eq + 1);
+      var decoded;
+      try {
+        decoded = decodeURIComponent(rawVal.replace(/\+/g, " "));
+      } catch (err) {
+        out.push(part);
+        continue;
+      }
+      var next = await redactStructuredString(decoded, redactTexts);
+      if (next !== decoded) {
+        changed = true;
+        out.push(key + encodeURIComponent(next));
+      } else {
+        out.push(part);
+      }
+    }
+    return { body: out.join("&"), changed: changed, recognized: recognized };
+  }
+
+  async function rewritePayload(body, redactTexts) {
+    if (typeof body !== "string" || body.length === 0) {
+      return { body: body, changed: false, recognized: false };
+    }
+    if (body.length > 1500000) {
+      return { body: body, changed: false, recognized: false };
+    }
+    var trimmed = body.trim();
+    if (trimmed.charAt(0) === "{" || trimmed.charAt(0) === "[") {
+      try {
+        JSON.parse(trimmed);
+        var next = await redactStructuredString(body, redactTexts);
+        return { body: next, changed: next !== body, recognized: true };
+      } catch (err) {
+        if (err && err.message === "redact count mismatch") throw err;
+      }
+    }
+    if (body.indexOf("=") >= 0 && (body.indexOf("&") >= 0 || /^[^=&\s]+=/.test(body))) {
+      return rewriteForm(body, redactTexts);
+    }
+    if (worthScanning(body)) {
+      var plain = await redactTexts([body]);
+      if (!Array.isArray(plain) || plain.length !== 1) throw new Error("redact count mismatch");
+      return { body: plain[0], changed: plain[0] !== body, recognized: true };
+    }
+    return { body: body, changed: false, recognized: false };
+  }
+
+  return {
+    LABELS: LABELS,
+    TOKEN_RE: TOKEN_RE,
+    emptyMemory: emptyMemory,
+    luhnOk: luhnOk,
+    fallbackSpans: fallbackSpans,
+    applySpans: applySpans,
+    stabilize: stabilize,
+    unmask: unmask,
+    rewritePayload: rewritePayload
+  };
+});
+
+/* composer.js */
+/* Composer helpers for chat sites.
+
+ChatGPT's box is #prompt-textarea, a contenteditable ProseMirror node.
+Gemini and Claude use contenteditable boxes too. Setting textContent does
+not update that editor state. insertText on the current selection does,
+because the site listens for beforeinput.
+
+The pure functions at the bottom decide whether a send is safe. They do
+not touch the DOM, so the node tests can run them.
+*/
+(function (root, factory) {
+  var api = factory();
+  try {
+    if (typeof document === "undefined" && typeof module !== "undefined" && module.exports) module.exports = api;
+  } catch (err) { /* content scripts keep the global */ }
+  root.RoboVeilComposer = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  var SELECTORS = [
+    "#prompt-textarea",
+    "[data-testid='prompt-textarea']",
+    "textarea#prompt-textarea",
+    "div.ProseMirror[contenteditable='true']",
+    "rich-textarea [contenteditable='true']",
+    "[contenteditable='true'][role='textbox']",
+    "textarea",
+    "div[contenteditable='true']"
+  ];
+
+  function norm(text) {
+    return String(text || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function isComposer(el) {
+    if (!el || !el.tagName) return false;
+    var tag = el.tagName;
+    if (tag === "TEXTAREA") return true;
+    if (tag === "INPUT") {
+      var type = (el.getAttribute("type") || "text").toLowerCase();
+      return type === "text" || type === "search" || type === "";
+    }
+    if (el.getAttribute && el.getAttribute("contenteditable") === "true") return true;
+    if (el.id === "prompt-textarea") return true;
+    return false;
+  }
+
+  function isMailHost(host) {
+    host = host || "";
+    return /mail\.google\.com$|outlook\.(?:live|office|office365)\.com$/i.test(host);
+  }
+
+  function isAiComposer(el) {
+    if (!isComposer(el)) return false;
+    var host = (typeof location !== "undefined" && location.hostname) || "";
+    if (!isMailHost(host)) return true;
+    return !!(el.closest && el.closest("[aria-label*='Help me write'], [aria-label*='Gemini'], [aria-label*='Copilot'], [aria-label*='Draft with Copilot'], [data-testid*='copilot'], [data-copilot]"));
+  }
+
+  function isAiSendButton(el) {
+    if (!el || !el.closest) return false;
+    var button = el.closest("button, [role='button'], input[type='submit']");
+    if (!button) return false;
+    if (button.id === "roboveil-send-anyway" || button.id === "roboveil-keep-blocked" || button.classList.contains("rv-shield")) return false;
+    var host = (typeof location !== "undefined" && location.hostname) || "";
+    var label = ((button.getAttribute("aria-label") || "") + " " + (button.innerText || button.value || "")).replace(/\s+/g, " ").trim().toLowerCase();
+    if (isMailHost(host)) {
+      if (label === "send" || label === "send email") return false;
+      return /create|generate|draft|insert|replace|gemini|copilot|help me write/.test(label);
+    }
+    return isSendButton(el);
+  }
+
+  function isSendButton(el) {
+    if (!el || !el.closest) return false;
+    var button = el.closest("button, [role='button'], input[type='submit']");
+    if (!button) return false;
+    if (button.id === "roboveil-send-anyway" || button.id === "roboveil-keep-blocked") return false;
+    var testid = button.getAttribute("data-testid") || "";
+    if (testid === "send-button" || testid === "composer-submit-button" || testid.indexOf("send") >= 0) return true;
+    if (button.id === "composer-submit-button") return true;
+    var label = (button.getAttribute("aria-label") || "").toLowerCase();
+    if (label.indexOf("send") >= 0) return true;
+    var text = (button.innerText || button.value || "").replace(/\s+/g, " ").trim().toLowerCase();
+    return text === "send" || text === "send message";
+  }
+
+  function findComposer(doc, target) {
+    if (target && target.closest) {
+      var own = target.closest("textarea, input, [contenteditable='true'], #prompt-textarea");
+      if (isComposer(own) && isSendButton(target) === false) {
+        if (own === target || (own.contains && own.contains(target))) return own;
+      }
+      var form = target.closest("form");
+      if (form) {
+        var inForm = form.querySelector("#prompt-textarea, textarea, [contenteditable='true']");
+        if (isComposer(inForm)) return inForm;
+      }
+      var scope = target.parentElement;
+      for (var depth = 0; depth < 6 && scope; depth++) {
+        var near = scope.querySelector("#prompt-textarea, textarea, [contenteditable='true']");
+        if (isComposer(near)) return near;
+        scope = scope.parentElement;
+      }
+    }
+    var active = doc && doc.activeElement;
+    if (isComposer(active)) return active;
+    if (!doc || !doc.querySelectorAll) return null;
+    for (var i = 0; i < SELECTORS.length; i++) {
+      var nodes = doc.querySelectorAll(SELECTORS[i]);
+      for (var n = 0; n < nodes.length; n++) {
+        if (!isComposer(nodes[n])) continue;
+        if (nodes[n].getClientRects && nodes[n].getClientRects().length === 0) continue;
+        return nodes[n];
+      }
+    }
+    return null;
+  }
+
+  function readComposer(el) {
+    if (!el) return "";
+    if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") return el.value || "";
+    if (typeof el.innerText === "string" && el.innerText) return el.innerText;
+    return el.textContent || "";
+  }
+
+  function writeComposer(el, text) {
+    if (!el) return false;
+    var doc = el.ownerDocument;
+    var view = (doc && doc.defaultView) || globalThis;
+    if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
+      var proto = el.tagName === "TEXTAREA" ? view.HTMLTextAreaElement : view.HTMLInputElement;
+      var desc = proto && Object.getOwnPropertyDescriptor(proto.prototype, "value");
+      if (desc && desc.set) desc.set.call(el, text);
+      else el.value = text;
+      el.dispatchEvent(new view.Event("input", { bubbles: true }));
+      try {
+        el.dispatchEvent(new view.InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+      } catch (err) { /* older InputEvent */ }
+      return norm(readComposer(el)) === norm(text);
+    }
+    try { el.focus(); } catch (err2) { /* ignore */ }
+    var sel = view.getSelection && view.getSelection();
+    if (sel && doc.createRange) {
+      var range = doc.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    var wrote = false;
+    try { wrote = doc.execCommand("insertText", false, text); } catch (err3) { wrote = false; }
+    if (norm(readComposer(el)) !== norm(text)) {
+      try {
+        doc.execCommand("selectAll", false, null);
+        doc.execCommand("delete", false, null);
+        wrote = doc.execCommand("insertText", false, text);
+      } catch (err4) { wrote = false; }
+    }
+    return wrote || norm(readComposer(el)) === norm(text);
+  }
+
+  function containsRaw(text, pairs) {
+    var hay = String(text || "");
+    var list = pairs || [];
+    for (var i = 0; i < list.length; i++) {
+      var value = list[i] && list[i].value;
+      if (value && value.length >= 2 && hay.indexOf(value) >= 0) return true;
+    }
+    return false;
+  }
+
+  function scrubBody(body, pairs) {
+    var next = String(body || "");
+    var list = (pairs || []).slice().sort(function (a, b) {
+      return String((b && b.value) || "").length - String((a && a.value) || "").length;
+    });
+    for (var i = 0; i < list.length; i++) {
+      var value = list[i] && list[i].value;
+      var token = list[i] && list[i].token;
+      if (!value || value.length < 2 || !token || value === token) continue;
+      if (next.indexOf(value) >= 0) next = next.split(value).join(token);
+      try {
+        var escaped = JSON.stringify(value).slice(1, -1);
+        if (escaped && escaped !== value && next.indexOf(escaped) >= 0) next = next.split(escaped).join(token);
+      } catch (err) { /* ignore */ }
+    }
+    return next;
+  }
+
+  function decideComposerSend(input) {
+    input = input || {};
+    if (!input.enabled) return { action: "allow", reason: "off", verified: false, count: 0 };
+    if (!input.ok) return { action: "block", reason: "redaction did not finish", verified: false, count: 0 };
+    if (!norm(input.original)) return { action: "allow", reason: "empty", verified: true, count: 0 };
+    var pairs = input.pairs || [];
+    var count = typeof input.count === "number" ? input.count : pairs.length;
+    if (!pairs.length && norm(input.redacted) === norm(input.original)) {
+      return { action: "allow", reason: "nothing to redact", verified: true, count: 0 };
+    }
+    if (!pairs.length) return { action: "block", reason: "redaction changed the text but returned no placeholders", verified: false, count: count };
+    if (typeof input.readback !== "string") {
+      return { action: "block", reason: "the text box could not be read back", verified: false, count: count };
+    }
+    if (containsRaw(input.readback, pairs)) {
+      return { action: "block", reason: "the text box still has the original details", verified: false, count: count };
+    }
+    var readNorm = norm(input.readback);
+    var missing = false;
+    for (var i = 0; i < pairs.length; i++) {
+      var token = pairs[i].token;
+      if (token && norm(input.redacted).indexOf(token) >= 0 && readNorm.indexOf(token) < 0) missing = true;
+    }
+    if (missing || (norm(input.redacted) && readNorm !== norm(input.redacted) && readNorm.indexOf("[") < 0)) {
+      return { action: "block", reason: "the text box did not take the placeholders", verified: false, count: count };
+    }
+    return { action: "allow", reason: "verified", verified: true, count: count, where: "composer" };
+  }
+
+  function decideNetwork(input) {
+    input = input || {};
+    if (input.networkBypass) return { action: "allow", reason: "send anyway" };
+    var method = String(input.method || "GET").toUpperCase();
+    if (method === "GET" || method === "HEAD" || method === "OPTIONS") return { action: "allow", reason: "no body" };
+    var pairs = input.pairs || [];
+    var age = typeof input.ageMs === "number" ? input.ageMs : 99999;
+    var pending = Boolean(input.pending) || pairs.length > 0;
+    if (!input.readable) {
+      if (input.composerVerified && age >= 0 && age < 8000) {
+        return { action: "allow", reason: "composer verified", where: "composer" };
+      }
+      if (pending) return { action: "block", reason: "request body was not readable" };
+      return { action: "allow", reason: "no pending redaction" };
+    }
+    var scrubbed = scrubBody(input.body, pairs);
+    if (containsRaw(scrubbed, pairs)) {
+      return { action: "block", reason: "request still contains the original details", body: scrubbed };
+    }
+    return {
+      action: "allow",
+      reason: scrubbed === String(input.body || "") ? "request clean" : "request rewritten",
+      body: scrubbed,
+      changed: scrubbed !== String(input.body || ""),
+      where: "request"
+    };
+  }
+
+  function buildKeptRecord(input) {
+    input = input || {};
+    var items = (input.items || []).map(function (item) {
+      return {
+        placeholder: item.placeholder,
+        entityType: item.entityType || "ID",
+        value: item.value
+      };
+    });
+    var outgoing = String(input.outgoing || "");
+    var valuesPresent = false;
+    var placeholdersOk = items.length > 0;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].value && items[i].value.length >= 2 && outgoing.indexOf(items[i].value) >= 0) valuesPresent = true;
+      if (!items[i].placeholder || outgoing.indexOf(items[i].placeholder) < 0) placeholdersOk = false;
+    }
+    if (!items.length) {
+      return { id: input.id || "", verified: false, blocked: false, outgoing: String(input.outgoing || ""), items: [] };
+    }
+    var verified = !input.blocked && placeholdersOk && !valuesPresent && input.confirmed !== false;
+    return {
+      id: input.id || "",
+      verified: verified,
+      blocked: !verified,
+      outgoing: verified ? outgoing : "",
+      items: items
+    };
+  }
+
+  function bridgeEventFromSend(record, host, mode) {
+    var counts = {};
+    ((record && record.items) || []).forEach(function (item) {
+      var key = item.entityType || "ID";
+      if (!/^[A-Z][A-Z0-9_]{0,31}$/.test(key)) return;
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return { counts: counts, host: host || "", mode: "core" };
+  }
+
+  return {
+    norm: norm,
+    isComposer: isComposer,
+    isMailHost: isMailHost,
+    isAiComposer: isAiComposer,
+    isAiSendButton: isAiSendButton,
+    isSendButton: isSendButton,
+    findComposer: findComposer,
+    readComposer: readComposer,
+    writeComposer: writeComposer,
+    containsRaw: containsRaw,
+    scrubBody: scrubBody,
+    decideComposerSend: decideComposerSend,
+    decideNetwork: decideNetwork,
+    buildKeptRecord: buildKeptRecord,
+    bridgeEventFromSend: bridgeEventFromSend
+  };
+});
+
+/* page_hook.js */
+/* Page world. Stops Enter and the send button, then lets the site continue
+   only after the text box holds placeholders. Raw values are not stored here. */
+(function () {
+  if (typeof RoboVeilComposer === "undefined") return;
+  var CHAT = /^(?:[\w-]+\.)*(?:chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com)$/i;
+  var HARNESS = document.documentElement.dataset.roboveilComposer === "1";
+  var MAIL = RoboVeilComposer.isMailHost(location.hostname);
+  if (!CHAT.test(location.hostname) && !MAIL && !HARNESS) return;
+
+  var passComposer = null;
+  var networkBypass = false;
+  var lastAttempt = null;
+  var pending = null;
+
+  function ask(kind, extra) {
+    return new Promise(function (resolve, reject) {
+      var id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      var timer = setTimeout(function () {
+        window.removeEventListener("message", onMsg);
+        reject(new Error("timeout"));
+      }, 8000);
+      function onMsg(ev) {
+        if (ev.source !== window || !ev.data || ev.data.source !== "roboveil-content" || ev.data.id !== id) return;
+        clearTimeout(timer);
+        window.removeEventListener("message", onMsg);
+        if (!ev.data.ok) reject(new Error(ev.data.error || "failed"));
+        else resolve(ev.data);
+      }
+      window.addEventListener("message", onMsg);
+      var msg = { source: "roboveil-page", id: id, kind: kind };
+      if (extra) Object.keys(extra).forEach(function (key) { msg[key] = extra[key]; });
+      window.postMessage(msg, "*");
+    });
+  }
+
+  function replay(snapshot) {
+    passComposer = snapshot.composer || snapshot.button || document.body;
+    try {
+      if (snapshot.type === "keydown" && snapshot.composer) {
+        snapshot.composer.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
+      } else if (snapshot.button) {
+        snapshot.button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+      }
+    } finally {
+      passComposer = null;
+    }
+  }
+
+  function handleSend(ev, composer) {
+    if (!composer) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ask("note", { blocked: true }).catch(function () {});
+      return;
+    }
+    var original = RoboVeilComposer.readComposer(composer);
+    if (!RoboVeilComposer.norm(original)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    ev.stopImmediatePropagation();
+    var button = ev.target && ev.target.closest ? ev.target.closest("button, [role='button']") : null;
+    lastAttempt = { type: ev.type, composer: composer, button: button };
+    pending = { phase: "editing", at: Date.now() };
+    ask("protect", { text: original }).then(function (res) {
+      if (!res.enabled) {
+        pending = null;
+        replay(lastAttempt);
+        return;
+      }
+      if (!res.count) {
+        pending = null;
+        replay(lastAttempt);
+        return;
+      }
+      RoboVeilComposer.writeComposer(composer, res.redacted || "");
+      var readback = RoboVeilComposer.readComposer(composer);
+      return ask("confirm", { readback: readback, redacted: res.redacted || "" });
+    }).then(function (decision) {
+      if (!decision) return;
+      if (!decision.allow) {
+        pending = { phase: "blocked", at: Date.now() };
+        return;
+      }
+      pending = { phase: "verified", at: Date.now(), composerVerified: true };
+      replay(lastAttempt);
+    }).catch(function () {
+      pending = { phase: "blocked", at: Date.now() };
+      ask("note", { blocked: true }).catch(function () {});
+    });
+  }
+
+  document.addEventListener("keydown", function (ev) {
+    if (passComposer) return;
+    if (ev.key !== "Enter" || ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
+    var composer = RoboVeilComposer.findComposer(document, ev.target);
+    if (!composer || !RoboVeilComposer.isAiComposer(composer)) return;
+    if (ev.target !== composer && !(composer.contains && composer.contains(ev.target))) return;
+    handleSend(ev, composer);
+  }, true);
+
+  document.addEventListener("click", function (ev) {
+    if (passComposer) return;
+    if (!RoboVeilComposer.isAiSendButton(ev.target)) return;
+    handleSend(ev, RoboVeilComposer.findComposer(document, ev.target));
+  }, true);
+
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window || !ev.data || ev.data.source !== "roboveil-content" || ev.data.kind !== "send-anyway") return;
+    networkBypass = true;
+    pending = null;
+    if (lastAttempt) replay(lastAttempt);
+  });
+
+  function hostOf(url) {
+    try { return new URL(url, location.href).hostname; } catch (err) { return ""; }
+  }
+
+  async function readAny(body, request) {
+    if (typeof body === "string") return body;
+    if (body == null && request && request.clone) {
+      try { return await request.clone().text(); } catch (err) { return null; }
+    }
+    if (typeof URLSearchParams !== "undefined" && body instanceof URLSearchParams) return body.toString();
+    if (typeof Blob !== "undefined" && body instanceof Blob) {
+      try { return await body.text(); } catch (err2) { return null; }
+    }
+    if (body instanceof ArrayBuffer) return new TextDecoder().decode(body);
+    if (ArrayBuffer.isView && ArrayBuffer.isView(body)) return new TextDecoder().decode(body);
+    return null;
+  }
+
+  async function gate(method, text, readable) {
+    var age = pending ? Date.now() - pending.at : 99999;
+    var methodName = String(method || "GET").toUpperCase();
+    if (networkBypass) {
+      networkBypass = false;
+      return null;
+    }
+    if (methodName === "GET" || methodName === "HEAD" || methodName === "OPTIONS") return null;
+    if (!pending) return null;
+    if (pending.phase === "editing" || pending.phase === "blocked") {
+      ask("note", { blocked: true }).catch(function () {});
+      throw new Error("blocked");
+    }
+    if (!readable) {
+      if (pending.composerVerified && age >= 0 && age < 8000) {
+        pending.composerVerified = false;
+        return null;
+      }
+      ask("note", { blocked: true }).catch(function () {});
+      throw new Error("blocked");
+    }
+    var scrubbed = await ask("scrub", { body: text });
+    if (scrubbed.block) {
+      ask("note", { blocked: true }).catch(function () {});
+      throw new Error("blocked");
+    }
+    if (typeof scrubbed.body === "string" && scrubbed.body !== text) return scrubbed.body;
+    return null;
+  }
+
+  var origFetch = window.fetch;
+  window.fetch = function (input, init) {
+    var url = typeof input === "string" ? input : (input && input.url) || "";
+    var hostName = hostOf(url);
+    if (!CHAT.test(hostName) && !RoboVeilComposer.isMailHost(hostName)) return origFetch.apply(this, arguments);
+    if (!pending && !networkBypass) return origFetch.apply(this, arguments);
+    var method = (init && init.method) || (input && input.method) || "GET";
+    return (async function () {
+      var body = init && Object.prototype.hasOwnProperty.call(init, "body") ? init.body : undefined;
+      var fromRequest = body == null && typeof Request !== "undefined" && input instanceof Request;
+      var text = await readAny(body, fromRequest ? input : null);
+      var replacement = await gate(method, text, typeof text === "string");
+      if (replacement != null && !fromRequest) return origFetch.call(window, input, Object.assign({}, init, { body: replacement }));
+      if (replacement != null && fromRequest) return origFetch.call(window, new Request(input, { body: replacement }));
+      return origFetch.call(window, input, init);
+    })();
+  };
+
+  document.documentElement.dataset.roboveilHook = "1";
+})();
+

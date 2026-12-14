@@ -1,8 +1,40 @@
 # RoboVeil browser extension
 
-Chrome extension (Manifest V3) for the ChatGPT, Gemini, and Claude websites. It is a thin adapter: detection, the hash-chained log, and the receipt stay in the RoboVeil core. The extension only inserts placeholders and puts the real values back on screen.
+Works on ChatGPT, Gemini, and Claude, and on the AI prompt boxes in Gmail (Gemini side panel and Help me write) and Outlook on the web (Copilot). Built-in mode needs no Python and no terminal. A shield sits on each supported prompt box while protection is on. The pill shows what the model would see and what stayed on this computer.
 
-RoboVeil helps meet privacy and IRB requirements. It does not make a site or a study compliant. A receipt is a note of what this program did, not an IRB approval.
+Gmail and Outlook already have the mailbox on their servers. RoboVeil protects what you type into the AI prompt. It does not remove mail that is already stored there. Selectors for those prompt boxes are best-effort. The sites change them, and this release was not checked against a signed-in mailbox. If the shield is missing, or a send is blocked, the prompt was not confirmed as redacted.
+
+RoboVeil helps meet privacy and IRB requirements. It does not make a site or a study compliant. A receipt is a note of what the optional local bridge logged, not an IRB approval.
+
+## Download
+
+Latest release (after a version tag such as `v1.2.0` is published):
+
+- [roboveil-chromium.zip](https://github.com/AER220/roboveil/releases/latest/download/roboveil-chromium.zip) for Chrome, Edge, Brave, and Comet
+- [roboveil-firefox.xpi](https://github.com/AER220/roboveil/releases/latest/download/roboveil-firefox.xpi) for Firefox
+
+`python adapters/browser_extension/pack.py` builds the same two files under `release/`. Pushing a `v*` tag runs `.github/workflows/release-extension.yml`, which builds them and attaches them to the GitHub Release.
+
+One-click install needs a Chrome Web Store or Firefox Add-ons listing. The text for that listing is in `store/LISTING.md`. Safari is not built here. It needs Xcode on a Mac (`safari-web-extension-converter`) and is planned.
+
+### Chromium (Chrome, Edge, Brave, Comet)
+
+1. Download `roboveil-chromium.zip` and unzip it.
+2. Open the extensions page: `chrome://extensions`, `edge://extensions`, or `brave://extensions`.
+3. Turn on Developer mode.
+4. Click Load unpacked and select the unzipped folder, the one that contains `manifest.json`.
+
+From a git checkout, that folder is `adapters/browser_extension/extension`. Do not select the parent folder. Chrome rejects any file or folder whose name starts with `_`, including `__init__.py` and `__pycache__`. Those stay next to the extension, not inside it.
+
+### Firefox
+
+1. Download `roboveil-firefox.xpi`.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Click Load Temporary Add-on and choose the `.xpi` file.
+
+A temporary add-on is removed when Firefox closes. A store listing is what makes it stay installed.
+
+Redaction runs when you send, not while you type. On one dev machine the built-in detector took about 0.01 ms for the sample sentence. The demo page timed a full send, including the extension message, at 1 ms. Each release zip is about 55 KB.
 
 ## What you should see
 

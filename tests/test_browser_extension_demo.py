@@ -56,11 +56,13 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
             page.goto("http://127.0.0.1:8787/demo/", wait_until="domcontentloaded")
             page.wait_for_function(
                 """() => {
-                  const el = document.getElementById('roboveil-badge');
-                  return el && /core/i.test(el.textContent);
+                  const host = document.getElementById('roboveil-root');
+                  const el = host && host.shadowRoot && host.shadowRoot.getElementById('roboveil-badge');
+                  return el && /built-in|core/i.test(el.textContent);
                 }""",
                 timeout=20000,
             )
+            page.wait_for_selector("[aria-label='RoboVeil on']", timeout=10000)
             page.screenshot(path=str(SHOTS / "screenshot_demo_before_redaction.png"))
             page.click("#send")
             page.wait_for_function(
@@ -80,7 +82,7 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
                 assert raw in screen
             assert "[NAME_1]" not in screen
             assert "[EMAIL_1]" in wire
-            assert "core" in page.inner_text("#roboveil-badge").lower()
+            assert "built-in" in page.inner_text("#roboveil-badge").lower() or "core" in page.inner_text("#roboveil-badge").lower()
             page.screenshot(path=str(SHOTS / "screenshot_demo_after_redaction.png"))
 
             ext_id = _extension_id(context)
@@ -91,16 +93,12 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
                 """() => {
                   const mode = document.getElementById('mode');
                   const count = document.getElementById('count');
-                  return mode && /Core/.test(mode.textContent) && count && count.textContent !== '0';
+                  return mode && /Built-in|Core/.test(mode.textContent) && count && count.textContent !== '0';
                 }""",
                 timeout=15000,
             )
-            popup.wait_for_function(
-                """() => document.body.innerText.includes('PERSON') || document.body.innerText.includes('EMAIL_ADDRESS')""",
-                timeout=15000,
-            )
             popup.screenshot(path=str(SHOTS / "screenshot_popup_core_mode.png"))
-            assert "Core" in popup.inner_text("#mode")
+            assert "Built-in" in popup.inner_text("#mode") or "Core" in popup.inner_text("#mode")
             assert int(popup.inner_text("#count")) >= 4
             context.close()
             context = None

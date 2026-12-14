@@ -1,0 +1,1417 @@
+/* api.js */
+/* Tiny bridge so the same files run in Chromium and Firefox.
+   Chromium calls back. Firefox often returns a promise. Both are handled. */
+(function (g) {
+  function api() {
+    if (g.chrome && g.chrome.runtime) return g.chrome;
+    return g.browser;
+  }
+
+  function storageArea(name) {
+    var root = api();
+    if (!root || !root.storage || !root.storage[name]) return null;
+    return root.storage[name];
+  }
+
+  function storageGet(name, defaults) {
+    return new Promise(function (resolve) {
+      var area = storageArea(name);
+      var base = defaults || {};
+      if (!area) {
+        resolve(base);
+        return;
+      }
+      var settled = false;
+      function finish(value) {
+        if (settled) return;
+        settled = true;
+        resolve(value || base);
+      }
+      try {
+        var pending = area.get(base, finish);
+        if (pending && typeof pending.then === "function") pending.then(finish, function () { finish(base); });
+      } catch (err) {
+        finish(base);
+      }
+    });
+  }
+
+  function storageSet(name, value) {
+    return new Promise(function (resolve) {
+      var area = storageArea(name);
+      if (!area) {
+        resolve();
+        return;
+      }
+      var settled = false;
+      function finish() {
+        if (settled) return;
+        settled = true;
+        resolve();
+      }
+      try {
+        var pending = area.set(value, finish);
+        if (pending && typeof pending.then === "function") pending.then(finish, finish);
+      } catch (err) {
+        finish();
+      }
+    });
+  }
+
+  function sendMessage(message) {
+    return new Promise(function (resolve) {
+      var root = api();
+      if (!root || !root.runtime || !root.runtime.sendMessage) {
+        resolve(null);
+        return;
+      }
+      var settled = false;
+      function finish(value) {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      }
+      try {
+        var pending = root.runtime.sendMessage(message, finish);
+        if (pending && typeof pending.then === "function") pending.then(finish, function () { finish(null); });
+      } catch (err) {
+        finish(null);
+      }
+    });
+  }
+
+  g.RoboVeilApi = {
+    api: api,
+    storageGet: storageGet,
+    storageSet: storageSet,
+    sendMessage: sendMessage
+  };
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+/* redact.js */
+/* Placeholder assignment, fallback detection, and request-body rewrite.
+
+The core path (local bridge) decides where the personal details are.
+This file turns those spans into [NAME_1] style tokens and keeps the
+map in the object the caller passes in. The fallback regex runs only
+when the bridge is not reachable. It is not a second copy of PIIEngine.
+*/
+(function (root, factory) {
+  var api;
+  try {
+    api = factory();
+  } catch (err) {
+    try { document.documentElement.dataset.redactError = String(err && err.message || err); } catch (e) {}
+    return;
+  }
+  try {
+    if (typeof document === "undefined" && typeof module !== "undefined" && module.exports) module.exports = api;
+  } catch (err2) { /* content scripts keep the global */ }
+  root.RoboVeilRedact = api;
+  try { document.documentElement.dataset.redactOk = "1"; } catch (e2) {}
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  var LABELS = {
+    PERSON: "NAME",
+    EMAIL_ADDRESS: "EMAIL",
+    PHONE_NUMBER: "PHONE",
+    US_ADDRESS: "ADDRESS",
+    LOCATION: "PLACE",
+    ORGANIZATION: "ORG",
+    US_SSN: "ID",
+    CREDIT_CARD: "CARD",
+    ACCOUNT_NUMBER: "ID",
+    DATE_OF_BIRTH: "DOB",
+    HEALTH: "HEALTH"
+  };
+
+  var PRIORITY = {
+    CREDIT_CARD: 5,
+    US_SSN: 5,
+    EMAIL_ADDRESS: 4,
+    PHONE_NUMBER: 4,
+    US_ADDRESS: 3,
+    PERSON: 2,
+    ACCOUNT_NUMBER: 1
+  };
+
+  var TOKEN_RE = /\[[A-Z][A-Z0-9]*_\d+\]/g;
+  var NAME_BAD = {
+    going: 1, gonna: 1, here: 1, from: 1, the: 1, and: 1, email: 1,
+    phone: 1, call: 1, number: 1, at: 1, live: 1, in: 1, on: 1, to: 1,
+    a: 1, an: 1, my: 1, home: 1
+  };
+
+  function emptyMemory() {
+    return { byValue: {}, counters: {}, map: {}, types: {} };
+  }
+
+  function luhnOk(digits) {
+    if (!/^\d{13,19}$/.test(digits)) return false;
+    var sum = 0;
+    var alt = false;
+    for (var i = digits.length - 1; i >= 0; i--) {
+      var n = digits.charCodeAt(i) - 48;
+      if (alt) {
+        n *= 2;
+        if (n > 9) n -= 9;
+      }
+      sum += n;
+      alt = !alt;
+    }
+    return sum % 10 === 0;
+  }
+
+  function pushMatch(spans, start, end, entityType) {
+    if (end <= start) return;
+    spans.push({
+      start: start,
+      end: end,
+      entity_type: entityType,
+      label: LABELS[entityType] || "ID"
+    });
+  }
+
+  function collectRegex(text, re, entityType, spans, useGroup) {
+    re.lastIndex = 0;
+    var match;
+    while ((match = re.exec(text))) {
+      if (!useGroup) {
+        pushMatch(spans, match.index, match.index + match[0].length, entityType);
+        continue;
+      }
+      if (!match[1]) continue;
+      var local = match[0].lastIndexOf(match[1]);
+      var start = match.index + local;
+      pushMatch(spans, start, start + match[1].length, entityType);
+      if (match[0].length === 0) re.lastIndex += 1;
+    }
+  }
+
+  function cardSpans(text, spans) {
+    var re = /\d(?:[ -]?\d){12,18}/g;
+    var match;
+    while ((match = re.exec(text))) {
+      var raw = match[0];
+      var digits = raw.replace(/\D/g, "");
+      if (!luhnOk(digits)) continue;
+      var start = match.index + raw.search(/\d/);
+      var last = 0;
+      for (var i = 0; i < raw.length; i++) {
+        if (raw.charCodeAt(i) >= 48 && raw.charCodeAt(i) <= 57) last = i;
+      }
+      pushMatch(spans, start, match.index + last + 1, "CREDIT_CARD");
+    }
+  }
+
+  function nameSpans(text, spans) {
+    var re = /\b(?:my name is|name is|call me|i am|i'm)\s+([A-Za-z][A-Za-z'\-]*(?:\s+[A-Za-z][A-Za-z'\-]*){0,2})/gi;
+    var match;
+    while ((match = re.exec(text))) {
+      var captured = match[1];
+      var first = captured.split(/\s+/)[0].toLowerCase();
+      if (NAME_BAD[first]) continue;
+      var local = match[0].lastIndexOf(captured);
+      var start = match.index + local;
+      pushMatch(spans, start, start + captured.length, "PERSON");
+    }
+  }
+
+  function fallbackSpans(text) {
+    text = text || "";
+    var spans = [];
+    collectRegex(text, /\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/g, "EMAIL_ADDRESS", spans, false);
+    collectRegex(text, /\b\d{3}-\d{2}-\d{4}\b/g, "US_SSN", spans, false);
+    collectRegex(
+      text,
+      /(?<![\w(])(?:\+?1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]?\d{3}[-.\s]?\d{4}\b/g,
+      "PHONE_NUMBER",
+      spans,
+      false
+    );
+    collectRegex(
+      text,
+      /\b\d{1,6}\s+(?:[A-Za-z][A-Za-z'.]*\s+){1,3}(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|court|ct|place|pl)\b/gi,
+      "US_ADDRESS",
+      spans,
+      false
+    );
+    cardSpans(text, spans);
+    collectRegex(text, /\b\d{8,12}\b/g, "ACCOUNT_NUMBER", spans, false);
+    nameSpans(text, spans);
+    return mergeSpans(spans);
+  }
+
+  function mergeSpans(spans) {
+    var sorted = spans.slice().sort(function (a, b) {
+      if (a.start !== b.start) return a.start - b.start;
+      var len = (b.end - b.start) - (a.end - a.start);
+      if (len !== 0) return len;
+      return (PRIORITY[b.entity_type] || 0) - (PRIORITY[a.entity_type] || 0);
+    });
+    var kept = [];
+    for (var i = 0; i < sorted.length; i++) {
+      var sp = sorted[i];
+      var overlapped = false;
+      for (var k = 0; k < kept.length; k++) {
+        var prev = kept[k];
+        if (sp.start < prev.end && prev.start < sp.end) {
+          if ((PRIORITY[sp.entity_type] || 0) > (PRIORITY[prev.entity_type] || 0)) {
+            kept[k] = sp;
+          }
+          overlapped = true;
+          break;
+        }
+      }
+      if (!overlapped) kept.push(sp);
+    }
+    kept.sort(function (a, b) { return a.start - b.start; });
+    return kept;
+  }
+
+  function remember(memory, label, value, entityType) {
+    var key = label + "\n" + value;
+    if (!memory.types) memory.types = {};
+    if (memory.byValue[key]) {
+      if (entityType) memory.types[memory.byValue[key]] = entityType;
+      return memory.byValue[key];
+    }
+    memory.counters[label] = (memory.counters[label] || 0) + 1;
+    var token = "[" + label + "_" + memory.counters[label] + "]";
+    memory.byValue[key] = token;
+    memory.map[token] = value;
+    memory.types[token] = entityType || "ID";
+    return token;
+  }
+
+  function applySpans(text, spans, memory) {
+    text = text || "";
+    var ordered = mergeSpans(spans || []).slice().sort(function (a, b) { return b.start - a.start; });
+    var redacted = text;
+    var counts = {};
+    var added = 0;
+    for (var i = 0; i < ordered.length; i++) {
+      var sp = ordered[i];
+      if (sp.start < 0 || sp.end > text.length || sp.start >= sp.end) continue;
+      var value = text.slice(sp.start, sp.end);
+      var label = sp.label || LABELS[sp.entity_type] || "ID";
+      var token = remember(memory, label, value, sp.entity_type || "ID");
+      redacted = redacted.slice(0, sp.start) + token + redacted.slice(sp.end);
+      var type = sp.entity_type || "ID";
+      counts[type] = (counts[type] || 0) + 1;
+      added += 1;
+    }
+    return { ok: true, redacted: redacted, counts: counts, added: added, map: memory.map };
+  }
+
+  function stabilize(original, result, memory) {
+    if (!result || typeof result.redacted !== "string" || !Array.isArray(result.items)) {
+      return { ok: false };
+    }
+    var redacted = result.redacted;
+    var counts = {};
+    var added = 0;
+    for (var i = 0; i < result.items.length; i++) {
+      var item = result.items[i];
+      if (!item || typeof item.temp !== "string" || !item.temp) return { ok: false };
+      if (!Number.isInteger(item.start) || !Number.isInteger(item.end)) return { ok: false };
+      if (item.start < 0 || item.end > original.length || item.start >= item.end) return { ok: false };
+      if (redacted.indexOf(item.temp) < 0) return { ok: false };
+      var value = original.slice(item.start, item.end);
+      var label = item.label || LABELS[item.entity_type] || "ID";
+      var token = remember(memory, label, value, item.entity_type || "ID");
+      redacted = redacted.split(item.temp).join(token);
+      var type = item.entity_type || "ID";
+      counts[type] = (counts[type] || 0) + 1;
+      added += 1;
+    }
+    if (redacted.indexOf("\uE000") >= 0 || redacted.indexOf("\uE002") >= 0) return { ok: false };
+    return { ok: true, redacted: redacted, counts: counts, added: added, map: memory.map };
+  }
+
+  function unmask(text, map) {
+    if (!text) return "";
+    if (!map) return text;
+    return String(text).replace(TOKEN_RE, function (token) {
+      return Object.prototype.hasOwnProperty.call(map, token) ? map[token] : token;
+    });
+  }
+
+  function worthScanning(value) {
+    if (typeof value !== "string") return false;
+    if (value.length < 3 || value.length > 50000) return false;
+    return /[@\d]/.test(value) || /\s/.test(value);
+  }
+
+  function collectStrings(value, acc, depth) {
+    if (depth > 8 || value == null) return;
+    if (typeof value === "string") {
+      var trimmed = value.trim();
+      if (trimmed.length > 1 && (trimmed.charAt(0) === "{" || trimmed.charAt(0) === "[")) {
+        try {
+          var inner = JSON.parse(value);
+          var before = acc.length;
+          collectStrings(inner, acc, depth + 1);
+          if (acc.length > before) return;
+        } catch (err) {
+          /* leaf string */
+        }
+      }
+      if (worthScanning(value)) acc.push(value);
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (var i = 0; i < value.length; i++) collectStrings(value[i], acc, depth + 1);
+      return;
+    }
+    if (typeof value === "object") {
+      var keys = Object.keys(value);
+      for (var k = 0; k < keys.length; k++) collectStrings(value[keys[k]], acc, depth + 1);
+    }
+  }
+
+  function replacePairs(raw, pairs) {
+    var out = raw;
+    pairs.sort(function (a, b) { return b[0].length - a[0].length; });
+    for (var i = 0; i < pairs.length; i++) {
+      var original = pairs[i][0];
+      var redacted = pairs[i][1];
+      if (!original || original === redacted) continue;
+      var quotedOld = JSON.stringify(original);
+      var quotedNew = JSON.stringify(redacted);
+      if (out.indexOf(quotedOld) >= 0) {
+        out = out.split(quotedOld).join(quotedNew);
+      }
+      if (original.length >= 4 && out.indexOf(original) >= 0) {
+        out = out.split(original).join(redacted);
+      }
+    }
+    return out;
+  }
+
+  async function redactStructuredString(value, redactTexts) {
+    var trimmed = value.trim();
+    if ((trimmed.charAt(0) === "{" && trimmed.charAt(trimmed.length - 1) === "}") ||
+        (trimmed.charAt(0) === "[" && trimmed.charAt(trimmed.length - 1) === "]")) {
+      try {
+        var parsed = JSON.parse(value);
+        var originals = [];
+        collectStrings(parsed, originals, 0);
+        if (!originals.length) return value;
+        var redacted = await redactTexts(originals);
+        if (!Array.isArray(redacted) || redacted.length !== originals.length) {
+          throw new Error("redact count mismatch");
+        }
+        var pairs = [];
+        for (var i = 0; i < originals.length; i++) {
+          if (originals[i] !== redacted[i]) pairs.push([originals[i], redacted[i]]);
+        }
+        if (!pairs.length) return value;
+        return replacePairs(value, pairs);
+      } catch (err) {
+        if (err && err.message === "redact count mismatch") throw err;
+      }
+    }
+    if (!worthScanning(value)) return value;
+    var one = await redactTexts([value]);
+    if (!Array.isArray(one) || one.length !== 1) throw new Error("redact count mismatch");
+    return one[0];
+  }
+
+  async function rewriteForm(body, redactTexts) {
+    var parts = body.split("&");
+    var out = [];
+    var changed = false;
+    var recognized = false;
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i];
+      var eq = part.indexOf("=");
+      if (eq < 0) {
+        out.push(part);
+        continue;
+      }
+      recognized = true;
+      var key = part.slice(0, eq + 1);
+      var rawVal = part.slice(eq + 1);
+      var decoded;
+      try {
+        decoded = decodeURIComponent(rawVal.replace(/\+/g, " "));
+      } catch (err) {
+        out.push(part);
+        continue;
+      }
+      var next = await redactStructuredString(decoded, redactTexts);
+      if (next !== decoded) {
+        changed = true;
+        out.push(key + encodeURIComponent(next));
+      } else {
+        out.push(part);
+      }
+    }
+    return { body: out.join("&"), changed: changed, recognized: recognized };
+  }
+
+  async function rewritePayload(body, redactTexts) {
+    if (typeof body !== "string" || body.length === 0) {
+      return { body: body, changed: false, recognized: false };
+    }
+    if (body.length > 1500000) {
+      return { body: body, changed: false, recognized: false };
+    }
+    var trimmed = body.trim();
+    if (trimmed.charAt(0) === "{" || trimmed.charAt(0) === "[") {
+      try {
+        JSON.parse(trimmed);
+        var next = await redactStructuredString(body, redactTexts);
+        return { body: next, changed: next !== body, recognized: true };
+      } catch (err) {
+        if (err && err.message === "redact count mismatch") throw err;
+      }
+    }
+    if (body.indexOf("=") >= 0 && (body.indexOf("&") >= 0 || /^[^=&\s]+=/.test(body))) {
+      return rewriteForm(body, redactTexts);
+    }
+    if (worthScanning(body)) {
+      var plain = await redactTexts([body]);
+      if (!Array.isArray(plain) || plain.length !== 1) throw new Error("redact count mismatch");
+      return { body: plain[0], changed: plain[0] !== body, recognized: true };
+    }
+    return { body: body, changed: false, recognized: false };
+  }
+
+  return {
+    LABELS: LABELS,
+    TOKEN_RE: TOKEN_RE,
+    emptyMemory: emptyMemory,
+    luhnOk: luhnOk,
+    fallbackSpans: fallbackSpans,
+    applySpans: applySpans,
+    stabilize: stabilize,
+    unmask: unmask,
+    rewritePayload: rewritePayload
+  };
+});
+
+/* composer.js */
+/* Composer helpers for chat sites.
+
+ChatGPT's box is #prompt-textarea, a contenteditable ProseMirror node.
+Gemini and Claude use contenteditable boxes too. Setting textContent does
+not update that editor state. insertText on the current selection does,
+because the site listens for beforeinput.
+
+The pure functions at the bottom decide whether a send is safe. They do
+not touch the DOM, so the node tests can run them.
+*/
+(function (root, factory) {
+  var api = factory();
+  try {
+    if (typeof document === "undefined" && typeof module !== "undefined" && module.exports) module.exports = api;
+  } catch (err) { /* content scripts keep the global */ }
+  root.RoboVeilComposer = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  var SELECTORS = [
+    "#prompt-textarea",
+    "[data-testid='prompt-textarea']",
+    "textarea#prompt-textarea",
+    "div.ProseMirror[contenteditable='true']",
+    "rich-textarea [contenteditable='true']",
+    "[contenteditable='true'][role='textbox']",
+    "textarea",
+    "div[contenteditable='true']"
+  ];
+
+  function norm(text) {
+    return String(text || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function isComposer(el) {
+    if (!el || !el.tagName) return false;
+    var tag = el.tagName;
+    if (tag === "TEXTAREA") return true;
+    if (tag === "INPUT") {
+      var type = (el.getAttribute("type") || "text").toLowerCase();
+      return type === "text" || type === "search" || type === "";
+    }
+    if (el.getAttribute && el.getAttribute("contenteditable") === "true") return true;
+    if (el.id === "prompt-textarea") return true;
+    return false;
+  }
+
+  function isMailHost(host) {
+    host = host || "";
+    return /mail\.google\.com$|outlook\.(?:live|office|office365)\.com$/i.test(host);
+  }
+
+  function isAiComposer(el) {
+    if (!isComposer(el)) return false;
+    var host = (typeof location !== "undefined" && location.hostname) || "";
+    if (!isMailHost(host)) return true;
+    return !!(el.closest && el.closest("[aria-label*='Help me write'], [aria-label*='Gemini'], [aria-label*='Copilot'], [aria-label*='Draft with Copilot'], [data-testid*='copilot'], [data-copilot]"));
+  }
+
+  function isAiSendButton(el) {
+    if (!el || !el.closest) return false;
+    var button = el.closest("button, [role='button'], input[type='submit']");
+    if (!button) return false;
+    if (button.id === "roboveil-send-anyway" || button.id === "roboveil-keep-blocked" || button.classList.contains("rv-shield")) return false;
+    var host = (typeof location !== "undefined" && location.hostname) || "";
+    var label = ((button.getAttribute("aria-label") || "") + " " + (button.innerText || button.value || "")).replace(/\s+/g, " ").trim().toLowerCase();
+    if (isMailHost(host)) {
+      if (label === "send" || label === "send email") return false;
+      return /create|generate|draft|insert|replace|gemini|copilot|help me write/.test(label);
+    }
+    return isSendButton(el);
+  }
+
+  function isSendButton(el) {
+    if (!el || !el.closest) return false;
+    var button = el.closest("button, [role='button'], input[type='submit']");
+    if (!button) return false;
+    if (button.id === "roboveil-send-anyway" || button.id === "roboveil-keep-blocked") return false;
+    var testid = button.getAttribute("data-testid") || "";
+    if (testid === "send-button" || testid === "composer-submit-button" || testid.indexOf("send") >= 0) return true;
+    if (button.id === "composer-submit-button") return true;
+    var label = (button.getAttribute("aria-label") || "").toLowerCase();
+    if (label.indexOf("send") >= 0) return true;
+    var text = (button.innerText || button.value || "").replace(/\s+/g, " ").trim().toLowerCase();
+    return text === "send" || text === "send message";
+  }
+
+  function findComposer(doc, target) {
+    if (target && target.closest) {
+      var own = target.closest("textarea, input, [contenteditable='true'], #prompt-textarea");
+      if (isComposer(own) && isSendButton(target) === false) {
+        if (own === target || (own.contains && own.contains(target))) return own;
+      }
+      var form = target.closest("form");
+      if (form) {
+        var inForm = form.querySelector("#prompt-textarea, textarea, [contenteditable='true']");
+        if (isComposer(inForm)) return inForm;
+      }
+      var scope = target.parentElement;
+      for (var depth = 0; depth < 6 && scope; depth++) {
+        var near = scope.querySelector("#prompt-textarea, textarea, [contenteditable='true']");
+        if (isComposer(near)) return near;
+        scope = scope.parentElement;
+      }
+    }
+    var active = doc && doc.activeElement;
+    if (isComposer(active)) return active;
+    if (!doc || !doc.querySelectorAll) return null;
+    for (var i = 0; i < SELECTORS.length; i++) {
+      var nodes = doc.querySelectorAll(SELECTORS[i]);
+      for (var n = 0; n < nodes.length; n++) {
+        if (!isComposer(nodes[n])) continue;
+        if (nodes[n].getClientRects && nodes[n].getClientRects().length === 0) continue;
+        return nodes[n];
+      }
+    }
+    return null;
+  }
+
+  function readComposer(el) {
+    if (!el) return "";
+    if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") return el.value || "";
+    if (typeof el.innerText === "string" && el.innerText) return el.innerText;
+    return el.textContent || "";
+  }
+
+  function writeComposer(el, text) {
+    if (!el) return false;
+    var doc = el.ownerDocument;
+    var view = (doc && doc.defaultView) || globalThis;
+    if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
+      var proto = el.tagName === "TEXTAREA" ? view.HTMLTextAreaElement : view.HTMLInputElement;
+      var desc = proto && Object.getOwnPropertyDescriptor(proto.prototype, "value");
+      if (desc && desc.set) desc.set.call(el, text);
+      else el.value = text;
+      el.dispatchEvent(new view.Event("input", { bubbles: true }));
+      try {
+        el.dispatchEvent(new view.InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+      } catch (err) { /* older InputEvent */ }
+      return norm(readComposer(el)) === norm(text);
+    }
+    try { el.focus(); } catch (err2) { /* ignore */ }
+    var sel = view.getSelection && view.getSelection();
+    if (sel && doc.createRange) {
+      var range = doc.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    var wrote = false;
+    try { wrote = doc.execCommand("insertText", false, text); } catch (err3) { wrote = false; }
+    if (norm(readComposer(el)) !== norm(text)) {
+      try {
+        doc.execCommand("selectAll", false, null);
+        doc.execCommand("delete", false, null);
+        wrote = doc.execCommand("insertText", false, text);
+      } catch (err4) { wrote = false; }
+    }
+    return wrote || norm(readComposer(el)) === norm(text);
+  }
+
+  function containsRaw(text, pairs) {
+    var hay = String(text || "");
+    var list = pairs || [];
+    for (var i = 0; i < list.length; i++) {
+      var value = list[i] && list[i].value;
+      if (value && value.length >= 2 && hay.indexOf(value) >= 0) return true;
+    }
+    return false;
+  }
+
+  function scrubBody(body, pairs) {
+    var next = String(body || "");
+    var list = (pairs || []).slice().sort(function (a, b) {
+      return String((b && b.value) || "").length - String((a && a.value) || "").length;
+    });
+    for (var i = 0; i < list.length; i++) {
+      var value = list[i] && list[i].value;
+      var token = list[i] && list[i].token;
+      if (!value || value.length < 2 || !token || value === token) continue;
+      if (next.indexOf(value) >= 0) next = next.split(value).join(token);
+      try {
+        var escaped = JSON.stringify(value).slice(1, -1);
+        if (escaped && escaped !== value && next.indexOf(escaped) >= 0) next = next.split(escaped).join(token);
+      } catch (err) { /* ignore */ }
+    }
+    return next;
+  }
+
+  function decideComposerSend(input) {
+    input = input || {};
+    if (!input.enabled) return { action: "allow", reason: "off", verified: false, count: 0 };
+    if (!input.ok) return { action: "block", reason: "redaction did not finish", verified: false, count: 0 };
+    if (!norm(input.original)) return { action: "allow", reason: "empty", verified: true, count: 0 };
+    var pairs = input.pairs || [];
+    var count = typeof input.count === "number" ? input.count : pairs.length;
+    if (!pairs.length && norm(input.redacted) === norm(input.original)) {
+      return { action: "allow", reason: "nothing to redact", verified: true, count: 0 };
+    }
+    if (!pairs.length) return { action: "block", reason: "redaction changed the text but returned no placeholders", verified: false, count: count };
+    if (typeof input.readback !== "string") {
+      return { action: "block", reason: "the text box could not be read back", verified: false, count: count };
+    }
+    if (containsRaw(input.readback, pairs)) {
+      return { action: "block", reason: "the text box still has the original details", verified: false, count: count };
+    }
+    var readNorm = norm(input.readback);
+    var missing = false;
+    for (var i = 0; i < pairs.length; i++) {
+      var token = pairs[i].token;
+      if (token && norm(input.redacted).indexOf(token) >= 0 && readNorm.indexOf(token) < 0) missing = true;
+    }
+    if (missing || (norm(input.redacted) && readNorm !== norm(input.redacted) && readNorm.indexOf("[") < 0)) {
+      return { action: "block", reason: "the text box did not take the placeholders", verified: false, count: count };
+    }
+    return { action: "allow", reason: "verified", verified: true, count: count, where: "composer" };
+  }
+
+  function decideNetwork(input) {
+    input = input || {};
+    if (input.networkBypass) return { action: "allow", reason: "send anyway" };
+    var method = String(input.method || "GET").toUpperCase();
+    if (method === "GET" || method === "HEAD" || method === "OPTIONS") return { action: "allow", reason: "no body" };
+    var pairs = input.pairs || [];
+    var age = typeof input.ageMs === "number" ? input.ageMs : 99999;
+    var pending = Boolean(input.pending) || pairs.length > 0;
+    if (!input.readable) {
+      if (input.composerVerified && age >= 0 && age < 8000) {
+        return { action: "allow", reason: "composer verified", where: "composer" };
+      }
+      if (pending) return { action: "block", reason: "request body was not readable" };
+      return { action: "allow", reason: "no pending redaction" };
+    }
+    var scrubbed = scrubBody(input.body, pairs);
+    if (containsRaw(scrubbed, pairs)) {
+      return { action: "block", reason: "request still contains the original details", body: scrubbed };
+    }
+    return {
+      action: "allow",
+      reason: scrubbed === String(input.body || "") ? "request clean" : "request rewritten",
+      body: scrubbed,
+      changed: scrubbed !== String(input.body || ""),
+      where: "request"
+    };
+  }
+
+  function buildKeptRecord(input) {
+    input = input || {};
+    var items = (input.items || []).map(function (item) {
+      return {
+        placeholder: item.placeholder,
+        entityType: item.entityType || "ID",
+        value: item.value
+      };
+    });
+    var outgoing = String(input.outgoing || "");
+    var valuesPresent = false;
+    var placeholdersOk = items.length > 0;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].value && items[i].value.length >= 2 && outgoing.indexOf(items[i].value) >= 0) valuesPresent = true;
+      if (!items[i].placeholder || outgoing.indexOf(items[i].placeholder) < 0) placeholdersOk = false;
+    }
+    if (!items.length) {
+      return { id: input.id || "", verified: false, blocked: false, outgoing: String(input.outgoing || ""), items: [] };
+    }
+    var verified = !input.blocked && placeholdersOk && !valuesPresent && input.confirmed !== false;
+    return {
+      id: input.id || "",
+      verified: verified,
+      blocked: !verified,
+      outgoing: verified ? outgoing : "",
+      items: items
+    };
+  }
+
+  function bridgeEventFromSend(record, host, mode) {
+    var counts = {};
+    ((record && record.items) || []).forEach(function (item) {
+      var key = item.entityType || "ID";
+      if (!/^[A-Z][A-Z0-9_]{0,31}$/.test(key)) return;
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return { counts: counts, host: host || "", mode: "core" };
+  }
+
+  return {
+    norm: norm,
+    isComposer: isComposer,
+    isMailHost: isMailHost,
+    isAiComposer: isAiComposer,
+    isAiSendButton: isAiSendButton,
+    isSendButton: isSendButton,
+    findComposer: findComposer,
+    readComposer: readComposer,
+    writeComposer: writeComposer,
+    containsRaw: containsRaw,
+    scrubBody: scrubBody,
+    decideComposerSend: decideComposerSend,
+    decideNetwork: decideNetwork,
+    buildKeptRecord: buildKeptRecord,
+    bridgeEventFromSend: bridgeEventFromSend
+  };
+});
+
+/* widget.js */
+/* Floating widget. Shadow DOM so the chat site's CSS cannot restyle it,
+   and this widget does not change the page layout. */
+(function (g) {
+  var CSS = [
+    ":host { all: initial; }",
+    "* { box-sizing: border-box; }",
+    ".pill, .card { font-family: ui-sans-serif, system-ui, Segoe UI, Helvetica, Arial, sans-serif; }",
+    ".pill {",
+    "  position: fixed; top: 16px; right: 16px; z-index: 2147483646;",
+    "  display: inline-flex; align-items: center; gap: 8px;",
+    "  height: 40px; padding: 0 12px 0 10px; border-radius: 999px; cursor: pointer;",
+    "  border: 1px solid rgba(255,255,255,.45);",
+    "  background: color-mix(in srgb, #0c1424 88%, transparent);",
+    "  color: #f8fafc; box-shadow: 0 10px 28px rgba(12,20,36,.22);",
+    "  backdrop-filter: blur(14px) saturate(1.2);",
+    "  pointer-events: auto;",
+    "}",
+    ".mark { width: 18px; height: 18px; display: block; }",
+    ".name { font-weight: 700; letter-spacing: .01em; font-size: 14px; }",
+    ".meta { font-size: 12px; color: #d7e3f0; }",
+    ".card {",
+    "  position: fixed; top: 64px; right: 16px; z-index: 2147483646;",
+    "  width: min(420px, calc(100vw - 24px)); max-height: min(70vh, 640px); overflow: auto;",
+    "  padding: 14px 14px 12px; border-radius: 18px; pointer-events: auto;",
+    "  background: color-mix(in srgb, #ffffff 86%, transparent);",
+    "  color: #1c2b3a; border: 1px solid rgba(213,223,235,.9);",
+    "  box-shadow: 0 18px 50px rgba(12,20,36,.18);",
+    "  backdrop-filter: blur(18px) saturate(1.15);",
+    "}",
+    ".card h2 { margin: 0; font-size: 16px; letter-spacing: -0.02em; color: #122033; }",
+    ".sub { margin: 4px 0 10px; color: #3e5166; font-size: 13px; }",
+    ".row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; font-size: 14px; }",
+    ".cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }",
+    ".col { background: rgba(243,246,250,.85); border-radius: 12px; padding: 8px; min-width: 0; }",
+    ".col h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #3e5166; }",
+    ".out { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.4 ui-monospace, Consolas, monospace; }",
+    ".status { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; margin: 0 0 8px; }",
+    ".status.ok { color: #0d6b4c; }",
+    ".status.bad { color: #9f1239; }",
+    ".check { width: 16px; height: 16px; }",
+    ".check path { stroke-dasharray: 20; stroke-dashoffset: 20; }",
+    ".status.ok .check path { animation: draw .45s ease forwards; }",
+    "@keyframes draw { to { stroke-dashoffset: 0; } }",
+    ".chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 6px; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 650; }",
+    ".chip b { font-weight: 700; }",
+    ".namechip { background: #dbeafe; color: #1e3a8a; }",
+    ".email { background: #ede9fe; color: #5b21b6; }",
+    ".phone { background: #fef3c7; color: #92400e; }",
+    ".address { background: #d1fae5; color: #065f46; }",
+    ".id { background: #ffe4e6; color: #9f1239; }",
+    ".local { display: none; }",
+    ".local.show { display: block; }",
+    "button.link, button.tiny {",
+    "  border: 0; background: transparent; color: #0b4f8a; font-weight: 700; cursor: pointer; padding: 0;",
+    "}",
+    "button.block { margin-top: 8px; width: 100%; border: 0; border-radius: 10px; padding: 8px 10px; font-weight: 700; cursor: pointer; background: #0c1424; color: white; }",
+    ".send { border-top: 1px solid rgba(213,223,235,.9); margin-top: 10px; padding-top: 10px; }",
+    ".empty { color: #3e5166; font-size: 13px; margin: 0; }",
+    "@media (prefers-color-scheme: dark) {",
+    "  .card { background: color-mix(in srgb, #0c1424 90%, transparent); color: #e7eef6; border-color: rgba(255,255,255,.12); }",
+    "  .card h2 { color: #f8fafc; }",
+    "  .sub, .col h3, .empty { color: #d7e3f0; }",
+    "  .col { background: rgba(255,255,255,.06); }",
+    "  .namechip { background: #1e3a8a; color: #dbeafe; }",
+    "  .email { background: #5b21b6; color: #ede9fe; }",
+    "  .phone { background: #92400e; color: #fef3c7; }",
+    "  .address { background: #065f46; color: #d1fae5; }",
+    "  .id { background: #9f1239; color: #ffe4e6; }",
+    "  button.link, button.tiny { color: #93c5fd; }",
+    "}",
+    "@media (prefers-reduced-motion: reduce) {",
+    "  .status.ok .check path { animation: none; stroke-dashoffset: 0; }",
+    "}"
+  ].join("\n");
+
+  function chipClass(type) {
+    if (type === "PERSON") return "namechip";
+    if (type === "EMAIL_ADDRESS") return "email";
+    if (type === "PHONE_NUMBER") return "phone";
+    if (type === "US_ADDRESS" || type === "LOCATION") return "address";
+    return "id";
+  }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function shield() {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 32 32");
+    svg.setAttribute("class", "mark");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = "<path d='M16 4l9 3.4v6.4c0 5.6-3.7 9.6-9 11.2-5.3-1.6-9-5.6-9-11.2V7.4L16 4z' fill='none' stroke='#fff' stroke-width='2'/>";
+    return svg;
+  }
+
+  function check() {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("class", "check");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = "<path d='M3 8.2l3.2 3.2L13 4.6' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round'/>";
+    return svg;
+  }
+
+  function mount(parent, handlers) {
+    var host = document.createElement("div");
+    host.id = "roboveil-root";
+    host.setAttribute("style", "position:fixed;inset:0 auto auto 0;width:0;height:0;overflow:visible;z-index:2147483646;pointer-events:none;");
+    var shadow = host.attachShadow({ mode: "open" });
+    var style = document.createElement("style");
+    style.textContent = CSS;
+    shadow.appendChild(style);
+
+    var pill = el("button", "pill");
+    pill.id = "roboveil-badge";
+    pill.type = "button";
+    pill.setAttribute("aria-expanded", "false");
+    pill.appendChild(shield());
+    var name = el("span", "name", "RoboVeil");
+    var meta = el("span", "meta", "On");
+    pill.appendChild(name);
+    pill.appendChild(meta);
+
+    var card = el("section", "card");
+    card.id = "roboveil-card";
+    card.hidden = true;
+    card.setAttribute("role", "region");
+    card.setAttribute("aria-label", "RoboVeil");
+
+    var title = el("h2", "", "RoboVeil");
+    var sub = el("p", "sub", "Your data stayed here.");
+    var protect = el("label", "row");
+    protect.appendChild(el("span", "", "Protection"));
+    var protectInput = el("input");
+    protectInput.type = "checkbox";
+    protectInput.checked = true;
+    protect.appendChild(protectInput);
+    var swapRow = el("label", "row");
+    swapRow.appendChild(el("span", "", "Swap on screen"));
+    var swapInput = el("input");
+    swapInput.type = "checkbox";
+    swapInput.checked = true;
+    swapRow.appendChild(swapInput);
+    var list = el("div", "sends");
+    var tools = el("div", "row");
+    var clear = el("button", "link", "Clear now");
+    clear.type = "button";
+    tools.appendChild(clear);
+    card.appendChild(title);
+    card.appendChild(sub);
+    card.appendChild(protect);
+    card.appendChild(swapRow);
+    card.appendChild(list);
+    card.appendChild(tools);
+    shadow.appendChild(pill);
+    shadow.appendChild(card);
+    (parent || document.documentElement).appendChild(host);
+
+    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", count: 0, sends: [] };
+
+    function paint() {
+      var modeWord = !state.enabled ? "Off" : (state.mode === "core" ? "Core" : "Built-in");
+      meta.textContent = modeWord + " · " + state.count;
+      pill.setAttribute("aria-label", "RoboVeil " + modeWord + ", " + state.count + " items this session");
+      protectInput.checked = state.enabled;
+      swapInput.checked = state.swap;
+      sub.textContent = state.enabled ? "Your data stayed here." : "Protection is off. Sends are not changed.";
+      list.textContent = "";
+      if (!state.sends.length) {
+        list.appendChild(el("p", "empty", "Nothing held back yet. Send a message and the swap shows up here."));
+        return;
+      }
+      state.sends.forEach(function (send, index) {
+        var block = el("div", "send");
+        var status = el("div", "status " + (send.verified ? "ok" : (send.blocked ? "bad" : "")));
+        if (send.verified) status.appendChild(check());
+        var label = send.verified ? "verified" : (send.blocked ? "not verified, blocked" : "nothing held back");
+        status.appendChild(document.createTextNode(label));
+        block.appendChild(status);
+        var cols = el("div", "cols");
+        var left = el("div", "col");
+        left.appendChild(el("h3", "", "What the AI sees"));
+        left.appendChild(el("pre", "out", send.outgoing || (send.verified ? "" : "Not sent.")));
+        var right = el("div", "col");
+        right.appendChild(el("h3", "", "What stays on your computer"));
+        var toggle = el("button", "tiny", state.showValues ? "Hide values" : "Show values");
+        toggle.type = "button";
+        toggle.addEventListener("click", function () {
+          state.showValues = !state.showValues;
+          paint();
+        });
+        right.appendChild(toggle);
+        var local = el("div", "local" + (state.showValues ? " show" : ""));
+        (send.items || []).forEach(function (item) {
+          var chip = el("div", "chip " + chipClass(item.entityType));
+          chip.appendChild(el("b", "", item.placeholder || ""));
+          chip.appendChild(document.createTextNode(" " + (item.entityType || "ID") + " "));
+          chip.appendChild(document.createTextNode(item.value || ""));
+          local.appendChild(chip);
+        });
+        right.appendChild(local);
+        cols.appendChild(left);
+        cols.appendChild(right);
+        block.appendChild(cols);
+        if (!send.verified && index === 0 && handlers && handlers.onSendAnyway) {
+          var anyway = el("button", "block", "Send anyway");
+          anyway.type = "button";
+          anyway.addEventListener("click", function () { handlers.onSendAnyway(); });
+          block.appendChild(anyway);
+        }
+        list.appendChild(block);
+      });
+    }
+
+    pill.addEventListener("click", function () {
+      state.open = !state.open;
+      card.hidden = !state.open;
+      pill.setAttribute("aria-expanded", state.open ? "true" : "false");
+    });
+    protectInput.addEventListener("change", function () {
+      state.enabled = protectInput.checked;
+      if (handlers && handlers.onEnabled) handlers.onEnabled(state.enabled);
+    });
+    swapInput.addEventListener("change", function () {
+      state.swap = swapInput.checked;
+      if (handlers && handlers.onSwap) handlers.onSwap(state.swap);
+    });
+    clear.addEventListener("click", function () {
+      if (handlers && handlers.onClear) handlers.onClear();
+    });
+
+    function render(next) {
+      state.enabled = next.enabled !== false;
+      state.swap = next.swap !== false;
+      state.mode = next.mode || "builtin";
+      state.count = next.sessionCount || 0;
+      state.sends = next.sends || [];
+      paint();
+    }
+
+    paint();
+    return { render: render, open: function () { state.open = true; card.hidden = false; pill.setAttribute("aria-expanded", "true"); }, showValues: function () { state.showValues = true; paint(); } };
+  }
+
+  g.RoboVeilWidget = { mount: mount, chipClass: chipClass };
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+/* content.js */
+/* Isolated world: widget, demo showcase, and the bridge the page hook calls.
+   Real values stay in this world and in session storage. They are not posted
+   back to the page except as the redacted string. */
+
+(function () {
+  var path = location.pathname || "";
+  var DEMO = document.documentElement.dataset.roboveilDemo === "1"
+    || /\/demo\/?$/.test(path)
+    || /(?:^|\/)test_page\.html$/.test(path);
+  var HARNESS = document.documentElement.dataset.roboveilComposer === "1";
+  var CHAT = /^(?:[\w-]+\.)*(?:chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com)$/i.test(location.hostname);
+  var MAIL = RoboVeilComposer.isMailHost(location.hostname);
+  if (!DEMO && !CHAT && !HARNESS && !MAIL) return;
+
+  var swap = true;
+  var lastMap = {};
+  var lastJob = null;
+  var widget = null;
+  var TOKEN = /\[[A-Z][A-Z0-9]*_\d+\]/;
+
+  function onReady(fn) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
+    else fn();
+  }
+
+  function pairsFrom(items) {
+    return (items || []).map(function (item) {
+      return { value: item.value, token: item.placeholder };
+    });
+  }
+
+  function refresh() {
+    RoboVeilApi.sendMessage({ type: "status" }).then(function (status) {
+      if (!status) return;
+      swap = status.swap !== false;
+      lastMap = {};
+      if (widget) widget.render(status);
+      scheduleShields(status.enabled !== false);
+    });
+    RoboVeilApi.sendMessage({ type: "getMap" }).then(function (res) {
+      if (res && res.map) lastMap = res.map;
+    });
+  }
+
+  function record(job, confirmed) {
+    var record = {
+      confirmed: confirmed,
+      blocked: !confirmed,
+      outgoing: confirmed ? job.redacted : "",
+      items: job.items || []
+    };
+    return RoboVeilApi.sendMessage({ type: "recordKept", record: record }).then(refresh);
+  }
+
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window || !ev.data || ev.data.source !== "roboveil-page") return;
+    var data = ev.data;
+    function reply(payload) {
+      var msg = { source: "roboveil-content", id: data.id, ok: true };
+      Object.keys(payload || {}).forEach(function (key) { msg[key] = payload[key]; });
+      window.postMessage(msg, "*");
+    }
+    if (data.kind === "protect") {
+      RoboVeilApi.sendMessage({ type: "redact", texts: [data.text || ""], host: location.host }).then(function (res) {
+        if (!res || !res.ok) {
+          window.postMessage({ source: "roboveil-content", id: data.id, ok: false, error: "redact failed" }, "*");
+          return;
+        }
+        var result = (res.results && res.results[0]) || { redacted: data.text || "", items: [], added: 0 };
+        lastJob = { original: data.text || "", redacted: result.redacted, items: result.items || [] };
+        lastMap = res.map || lastMap;
+        reply({
+          enabled: res.enabled !== false,
+          redacted: result.redacted,
+          count: result.added || (result.items || []).length
+        });
+        if (widget) widget.render(res);
+      });
+      return;
+    }
+    if (data.kind === "confirm") {
+      var job = lastJob || { original: "", redacted: data.redacted || "", items: [] };
+      var decision = RoboVeilComposer.decideComposerSend({
+        enabled: true,
+        ok: true,
+        original: job.original,
+        redacted: data.redacted || job.redacted,
+        readback: data.readback,
+        pairs: pairsFrom(job.items),
+        count: (job.items || []).length
+      });
+      var allow = decision.action === "allow" && decision.verified !== false;
+      if ((job.items || []).length) record(job, allow && decision.verified);
+      else if (!allow) record(job, false);
+      reply({ allow: allow });
+      return;
+    }
+    if (data.kind === "scrub") {
+      var pairs = pairsFrom(lastJob && lastJob.items);
+      var next = RoboVeilComposer.scrubBody(data.body || "", pairs);
+      reply({ body: next, block: RoboVeilComposer.containsRaw(next, pairs) });
+      return;
+    }
+    if (data.kind === "note") {
+      if (lastJob) record(lastJob, false);
+      reply({});
+    }
+  });
+
+  function unmaskTree(root) {
+    if (!swap || !root || !lastMap) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var node;
+    var pending = [];
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || !TOKEN.test(node.nodeValue)) continue;
+      var parent = node.parentElement;
+      if (!parent) continue;
+      if (parent.closest("[data-roboveil-keep], textarea, input, [contenteditable='true'], #prompt-textarea, #roboveil-root")) continue;
+      pending.push(node);
+    }
+    pending.forEach(function (textNode) {
+      var next = RoboVeilRedact.unmask(textNode.nodeValue, lastMap);
+      if (next !== textNode.nodeValue) textNode.nodeValue = next;
+    });
+  }
+
+  if (CHAT || HARNESS || MAIL) {
+    var scheduled = false;
+    var observer = new MutationObserver(function () {
+      if (!swap || scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(function () {
+        scheduled = false;
+        unmaskTree(document.body);
+      });
+    });
+    onReady(function () {
+      var root = DEMO ? document.getElementById("screen") : (document.querySelector("main") || document.querySelector("[role='main']"));
+      if (root) observer.observe(root, { subtree: true, childList: true, characterData: true });
+    });
+  }
+
+  function chipClass(type) {
+    return RoboVeilWidget.chipClass(type);
+  }
+
+  function splitParts(original, items) {
+    var marks = [];
+    (items || []).forEach(function (item) {
+      if (!item.value) return;
+      var at = original.indexOf(item.value);
+      if (at >= 0) marks.push({ start: at, end: at + item.value.length, item: item });
+    });
+    marks.sort(function (a, b) { return a.start - b.start; });
+    var parts = [];
+    var cursor = 0;
+    marks.forEach(function (mark) {
+      if (mark.start < cursor) return;
+      if (mark.start > cursor) parts.push({ text: original.slice(cursor, mark.start) });
+      parts.push({ item: mark.item });
+      cursor = mark.end;
+    });
+    if (cursor < original.length) parts.push({ text: original.slice(cursor) });
+    return parts;
+  }
+
+  function animateMorph(original, items) {
+    var host = document.getElementById("morph");
+    var moment = document.getElementById("moment");
+    if (!host) return;
+    host.textContent = "";
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    splitParts(original, items).forEach(function (part, index) {
+      if (!part.item) {
+        host.appendChild(document.createTextNode(part.text));
+        return;
+      }
+      var chip = document.createElement("span");
+      chip.className = "ent " + chipClass(part.item.entityType);
+      var real = document.createElement("span");
+      real.className = "face real";
+      real.textContent = part.item.value;
+      var hold = document.createElement("span");
+      hold.className = "face hold";
+      hold.textContent = part.item.placeholder;
+      chip.appendChild(real);
+      chip.appendChild(hold);
+      host.appendChild(chip);
+      var go = function () { chip.classList.add("go"); };
+      if (reduce) go();
+      else setTimeout(go, 80 * index);
+    });
+      if (moment) {
+      moment.hidden = false;
+      var stamp = function () { moment.classList.add("show"); };
+      if (reduce) stamp();
+      else setTimeout(stamp, 80 * Math.max(items.length, 1) + 220);
+    }
+  }
+
+  function showDemo(original) {
+    var outbound = document.getElementById("outbound");
+    var wire = document.getElementById("reply-wire");
+    var screen = document.getElementById("screen");
+    RoboVeilApi.sendMessage({ type: "redact", texts: [original], host: location.host }).then(function (res) {
+      if (!res || !res.ok) {
+        if (outbound) outbound.textContent = "Redaction did not finish. Nothing was marked as sent.";
+        return;
+      }
+      var result = (res.results && res.results[0]) || { redacted: original, items: [] };
+      var redacted = result.redacted;
+      var items = result.items || [];
+      var reply = "I can help with that. You wrote: " + redacted;
+      if (outbound) outbound.textContent = redacted;
+      if (wire) wire.textContent = reply;
+      if (screen) {
+        screen.textContent = "";
+        var you = document.createElement("div");
+        you.className = "bubble you";
+        you.textContent = swap ? original : redacted;
+        var bot = document.createElement("div");
+        bot.className = "bubble bot";
+        bot.textContent = swap ? RoboVeilRedact.unmask(reply, res.map || {}) : reply;
+        screen.appendChild(you);
+        screen.appendChild(bot);
+      }
+      lastMap = res.map || {};
+      lastJob = { original: original, redacted: redacted, items: items };
+      var momentLabel = document.querySelector("#moment span");
+      if (momentLabel) momentLabel.textContent = "Verified in " + (res.ms == null ? "" : res.ms + " ms. ") + "Your data stayed here.";
+      animateMorph(original, items);
+      var decision = RoboVeilComposer.decideComposerSend({
+        enabled: true,
+        ok: true,
+        original: original,
+        redacted: redacted,
+        readback: redacted,
+        pairs: pairsFrom(items),
+        count: items.length
+      });
+      record(lastJob, decision.verified);
+      if (widget) widget.render(res);
+    });
+  }
+
+  var shieldNodes = [];
+  function drawShield(btn, on) {
+    btn.style.background = on ? "#0c1424" : "#e5e7eb";
+    btn.style.color = on ? "#ffffff" : "#4b5563";
+    btn.setAttribute("aria-label", on ? "RoboVeil on" : "RoboVeil off");
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  function placeShields(on) {
+    var found = [];
+    var selectors = [
+      "#prompt",
+      "#prompt-textarea",
+      "div.ProseMirror[contenteditable='true']",
+      "[aria-label*='Help me write'] textarea",
+      "[aria-label*='Help me write'] [contenteditable='true']",
+      "[aria-label*='Gemini'] [contenteditable='true']",
+      "[aria-label*='Copilot'] textarea",
+      "[aria-label*='Copilot'] [contenteditable='true']",
+      "[aria-label*='Draft with Copilot'] [contenteditable='true']",
+      "[data-testid*='copilot'] [contenteditable='true']"
+    ];
+    selectors.forEach(function (sel) {
+      document.querySelectorAll(sel).forEach(function (node) {
+        if (RoboVeilComposer.isComposer(node)) found.push(node);
+      });
+    });
+    shieldNodes.forEach(function (entry) { if (found.indexOf(entry.el) < 0) entry.btn.remove(); });
+    shieldNodes = shieldNodes.filter(function (entry) { return found.indexOf(entry.el) >= 0; });
+    found.forEach(function (el) {
+      var entry = null;
+      for (var i = 0; i < shieldNodes.length; i++) if (shieldNodes[i].el === el) entry = shieldNodes[i];
+      if (!entry) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "rv-shield";
+        btn.style.cssText = "position:fixed;z-index:2147483646;width:32px;height:32px;border:0;border-radius:10px;padding:4px;cursor:pointer;box-shadow:0 6px 16px rgba(12,20,36,.28);";
+        btn.innerHTML = "<svg viewBox='0 0 32 32' width='22' height='22' aria-hidden='true'><path d='M16 4l9 3.4v6.4c0 5.6-3.7 9.6-9 11.2-5.3-1.6-9-5.6-9-11.2V7.4L16 4z' fill='none' stroke='currentColor' stroke-width='2'/></svg>";
+        btn.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (widget && widget.open) widget.open();
+        });
+        document.documentElement.appendChild(btn);
+        entry = { el: el, btn: btn };
+        shieldNodes.push(entry);
+      }
+      drawShield(entry.btn, on);
+      var rect = el.getBoundingClientRect();
+      if (rect.width < 8 || rect.height < 8) {
+        entry.btn.style.display = "none";
+        return;
+      }
+      entry.btn.style.display = "block";
+      entry.btn.style.top = Math.max(8, rect.top + 8) + "px";
+      entry.btn.style.left = Math.max(8, rect.right - 40) + "px";
+    });
+  }
+  var shieldTick = false;
+  function scheduleShields(on) {
+    if (shieldTick) return;
+    shieldTick = true;
+    requestAnimationFrame(function () {
+      shieldTick = false;
+      placeShields(on);
+    });
+  }
+
+  onReady(function () {
+    widget = RoboVeilWidget.mount(document.documentElement, {
+      onEnabled: function (value) {
+        RoboVeilApi.sendMessage({ type: "setEnabled", enabled: value }).then(refresh);
+      },
+      onSwap: function (value) {
+        swap = value;
+        RoboVeilApi.sendMessage({ type: "setSwap", swap: value }).then(function () {
+          if (DEMO) {
+            var box = document.getElementById("prompt");
+            if (box && document.getElementById("outbound") && document.getElementById("outbound").textContent.indexOf("[") >= 0) {
+              showDemo(box.value);
+            }
+          }
+          refresh();
+        });
+      },
+      onClear: function () {
+        RoboVeilApi.sendMessage({ type: "clearKept" }).then(refresh);
+      },
+      onSendAnyway: function () {
+        window.postMessage({ source: "roboveil-content", kind: "send-anyway" }, "*");
+      }
+    });
+    refresh();
+    scheduleShields(true);
+    window.addEventListener("scroll", function () { scheduleShields(true); }, true);
+    window.addEventListener("resize", function () { scheduleShields(true); });
+    var finderRoot = document.querySelector("main") || document.body;
+    if (finderRoot && (MAIL || CHAT || DEMO)) {
+      var finder = new MutationObserver(function () { scheduleShields(true); });
+      finder.observe(finderRoot, { childList: true, subtree: true });
+    }
+    if (!DEMO) return;
+    document.documentElement.dataset.roboveil = "on";
+    var button = document.getElementById("send");
+    var box = document.getElementById("prompt");
+    if (!button || button.dataset.roboveilBound === "1") return;
+    button.dataset.roboveilBound = "1";
+    button.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (box) showDemo(box.value);
+    }, true);
+    if (box) {
+      box.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" && !ev.shiftKey) {
+          ev.preventDefault();
+          showDemo(box.value);
+        }
+      });
+    }
+  });
+})();
+

@@ -1,0 +1,250 @@
+/* Floating widget. Shadow DOM so the chat site's CSS cannot restyle it,
+   and this widget does not change the page layout. */
+(function (g) {
+  var CSS = [
+    ":host { all: initial; }",
+    "* { box-sizing: border-box; }",
+    ".pill, .card { font-family: ui-sans-serif, system-ui, Segoe UI, Helvetica, Arial, sans-serif; }",
+    ".pill {",
+    "  position: fixed; top: 16px; right: 16px; z-index: 2147483646;",
+    "  display: inline-flex; align-items: center; gap: 8px;",
+    "  height: 40px; padding: 0 12px 0 10px; border-radius: 999px; cursor: pointer;",
+    "  border: 1px solid rgba(255,255,255,.45);",
+    "  background: color-mix(in srgb, #0c1424 88%, transparent);",
+    "  color: #f8fafc; box-shadow: 0 10px 28px rgba(12,20,36,.22);",
+    "  backdrop-filter: blur(14px) saturate(1.2);",
+    "  pointer-events: auto;",
+    "}",
+    ".mark { width: 18px; height: 18px; display: block; }",
+    ".name { font-weight: 700; letter-spacing: .01em; font-size: 14px; }",
+    ".meta { font-size: 12px; color: #d7e3f0; }",
+    ".card {",
+    "  position: fixed; top: 64px; right: 16px; z-index: 2147483646;",
+    "  width: min(420px, calc(100vw - 24px)); max-height: min(70vh, 640px); overflow: auto;",
+    "  padding: 14px 14px 12px; border-radius: 18px; pointer-events: auto;",
+    "  background: color-mix(in srgb, #ffffff 86%, transparent);",
+    "  color: #1c2b3a; border: 1px solid rgba(213,223,235,.9);",
+    "  box-shadow: 0 18px 50px rgba(12,20,36,.18);",
+    "  backdrop-filter: blur(18px) saturate(1.15);",
+    "}",
+    ".card h2 { margin: 0; font-size: 16px; letter-spacing: -0.02em; color: #122033; }",
+    ".sub { margin: 4px 0 10px; color: #3e5166; font-size: 13px; }",
+    ".row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; font-size: 14px; }",
+    ".cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }",
+    ".col { background: rgba(243,246,250,.85); border-radius: 12px; padding: 8px; min-width: 0; }",
+    ".col h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #3e5166; }",
+    ".out { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.4 ui-monospace, Consolas, monospace; }",
+    ".status { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; margin: 0 0 8px; }",
+    ".status.ok { color: #0d6b4c; }",
+    ".status.bad { color: #9f1239; }",
+    ".check { width: 16px; height: 16px; }",
+    ".check path { stroke-dasharray: 20; stroke-dashoffset: 20; }",
+    ".status.ok .check path { animation: draw .45s ease forwards; }",
+    "@keyframes draw { to { stroke-dashoffset: 0; } }",
+    ".chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 6px; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 650; }",
+    ".chip b { font-weight: 700; }",
+    ".namechip { background: #dbeafe; color: #1e3a8a; }",
+    ".email { background: #ede9fe; color: #5b21b6; }",
+    ".phone { background: #fef3c7; color: #92400e; }",
+    ".address { background: #d1fae5; color: #065f46; }",
+    ".id { background: #ffe4e6; color: #9f1239; }",
+    ".local { display: none; }",
+    ".local.show { display: block; }",
+    "button.link, button.tiny {",
+    "  border: 0; background: transparent; color: #0b4f8a; font-weight: 700; cursor: pointer; padding: 0;",
+    "}",
+    "button.block { margin-top: 8px; width: 100%; border: 0; border-radius: 10px; padding: 8px 10px; font-weight: 700; cursor: pointer; background: #0c1424; color: white; }",
+    ".send { border-top: 1px solid rgba(213,223,235,.9); margin-top: 10px; padding-top: 10px; }",
+    ".empty { color: #3e5166; font-size: 13px; margin: 0; }",
+    "@media (prefers-color-scheme: dark) {",
+    "  .card { background: color-mix(in srgb, #0c1424 90%, transparent); color: #e7eef6; border-color: rgba(255,255,255,.12); }",
+    "  .card h2 { color: #f8fafc; }",
+    "  .sub, .col h3, .empty { color: #d7e3f0; }",
+    "  .col { background: rgba(255,255,255,.06); }",
+    "  .namechip { background: #1e3a8a; color: #dbeafe; }",
+    "  .email { background: #5b21b6; color: #ede9fe; }",
+    "  .phone { background: #92400e; color: #fef3c7; }",
+    "  .address { background: #065f46; color: #d1fae5; }",
+    "  .id { background: #9f1239; color: #ffe4e6; }",
+    "  button.link, button.tiny { color: #93c5fd; }",
+    "}",
+    "@media (prefers-reduced-motion: reduce) {",
+    "  .status.ok .check path { animation: none; stroke-dashoffset: 0; }",
+    "}"
+  ].join("\n");
+
+  function chipClass(type) {
+    if (type === "PERSON") return "namechip";
+    if (type === "EMAIL_ADDRESS") return "email";
+    if (type === "PHONE_NUMBER") return "phone";
+    if (type === "US_ADDRESS" || type === "LOCATION") return "address";
+    return "id";
+  }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function shield() {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 32 32");
+    svg.setAttribute("class", "mark");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = "<path d='M16 4l9 3.4v6.4c0 5.6-3.7 9.6-9 11.2-5.3-1.6-9-5.6-9-11.2V7.4L16 4z' fill='none' stroke='#fff' stroke-width='2'/>";
+    return svg;
+  }
+
+  function check() {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("class", "check");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = "<path d='M3 8.2l3.2 3.2L13 4.6' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round'/>";
+    return svg;
+  }
+
+  function mount(parent, handlers) {
+    var host = document.createElement("div");
+    host.id = "roboveil-root";
+    host.setAttribute("style", "position:fixed;inset:0 auto auto 0;width:0;height:0;overflow:visible;z-index:2147483646;pointer-events:none;");
+    var shadow = host.attachShadow({ mode: "open" });
+    var style = document.createElement("style");
+    style.textContent = CSS;
+    shadow.appendChild(style);
+
+    var pill = el("button", "pill");
+    pill.id = "roboveil-badge";
+    pill.type = "button";
+    pill.setAttribute("aria-expanded", "false");
+    pill.appendChild(shield());
+    var name = el("span", "name", "RoboVeil");
+    var meta = el("span", "meta", "On");
+    pill.appendChild(name);
+    pill.appendChild(meta);
+
+    var card = el("section", "card");
+    card.id = "roboveil-card";
+    card.hidden = true;
+    card.setAttribute("role", "region");
+    card.setAttribute("aria-label", "RoboVeil");
+
+    var title = el("h2", "", "RoboVeil");
+    var sub = el("p", "sub", "Your data stayed here.");
+    var protect = el("label", "row");
+    protect.appendChild(el("span", "", "Protection"));
+    var protectInput = el("input");
+    protectInput.type = "checkbox";
+    protectInput.checked = true;
+    protect.appendChild(protectInput);
+    var swapRow = el("label", "row");
+    swapRow.appendChild(el("span", "", "Swap on screen"));
+    var swapInput = el("input");
+    swapInput.type = "checkbox";
+    swapInput.checked = true;
+    swapRow.appendChild(swapInput);
+    var list = el("div", "sends");
+    var tools = el("div", "row");
+    var clear = el("button", "link", "Clear now");
+    clear.type = "button";
+    tools.appendChild(clear);
+    card.appendChild(title);
+    card.appendChild(sub);
+    card.appendChild(protect);
+    card.appendChild(swapRow);
+    card.appendChild(list);
+    card.appendChild(tools);
+    shadow.appendChild(pill);
+    shadow.appendChild(card);
+    (parent || document.documentElement).appendChild(host);
+
+    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", count: 0, sends: [] };
+
+    function paint() {
+      var modeWord = !state.enabled ? "Off" : (state.mode === "core" ? "Core" : "Built-in");
+      meta.textContent = modeWord + " · " + state.count;
+      pill.setAttribute("aria-label", "RoboVeil " + modeWord + ", " + state.count + " items this session");
+      protectInput.checked = state.enabled;
+      swapInput.checked = state.swap;
+      sub.textContent = state.enabled ? "Your data stayed here." : "Protection is off. Sends are not changed.";
+      list.textContent = "";
+      if (!state.sends.length) {
+        list.appendChild(el("p", "empty", "Nothing held back yet. Send a message and the swap shows up here."));
+        return;
+      }
+      state.sends.forEach(function (send, index) {
+        var block = el("div", "send");
+        var status = el("div", "status " + (send.verified ? "ok" : (send.blocked ? "bad" : "")));
+        if (send.verified) status.appendChild(check());
+        var label = send.verified ? "verified" : (send.blocked ? "not verified, blocked" : "nothing held back");
+        status.appendChild(document.createTextNode(label));
+        block.appendChild(status);
+        var cols = el("div", "cols");
+        var left = el("div", "col");
+        left.appendChild(el("h3", "", "What the AI sees"));
+        left.appendChild(el("pre", "out", send.outgoing || (send.verified ? "" : "Not sent.")));
+        var right = el("div", "col");
+        right.appendChild(el("h3", "", "What stays on your computer"));
+        var toggle = el("button", "tiny", state.showValues ? "Hide values" : "Show values");
+        toggle.type = "button";
+        toggle.addEventListener("click", function () {
+          state.showValues = !state.showValues;
+          paint();
+        });
+        right.appendChild(toggle);
+        var local = el("div", "local" + (state.showValues ? " show" : ""));
+        (send.items || []).forEach(function (item) {
+          var chip = el("div", "chip " + chipClass(item.entityType));
+          chip.appendChild(el("b", "", item.placeholder || ""));
+          chip.appendChild(document.createTextNode(" " + (item.entityType || "ID") + " "));
+          chip.appendChild(document.createTextNode(item.value || ""));
+          local.appendChild(chip);
+        });
+        right.appendChild(local);
+        cols.appendChild(left);
+        cols.appendChild(right);
+        block.appendChild(cols);
+        if (!send.verified && index === 0 && handlers && handlers.onSendAnyway) {
+          var anyway = el("button", "block", "Send anyway");
+          anyway.type = "button";
+          anyway.addEventListener("click", function () { handlers.onSendAnyway(); });
+          block.appendChild(anyway);
+        }
+        list.appendChild(block);
+      });
+    }
+
+    pill.addEventListener("click", function () {
+      state.open = !state.open;
+      card.hidden = !state.open;
+      pill.setAttribute("aria-expanded", state.open ? "true" : "false");
+    });
+    protectInput.addEventListener("change", function () {
+      state.enabled = protectInput.checked;
+      if (handlers && handlers.onEnabled) handlers.onEnabled(state.enabled);
+    });
+    swapInput.addEventListener("change", function () {
+      state.swap = swapInput.checked;
+      if (handlers && handlers.onSwap) handlers.onSwap(state.swap);
+    });
+    clear.addEventListener("click", function () {
+      if (handlers && handlers.onClear) handlers.onClear();
+    });
+
+    function render(next) {
+      state.enabled = next.enabled !== false;
+      state.swap = next.swap !== false;
+      state.mode = next.mode || "builtin";
+      state.count = next.sessionCount || 0;
+      state.sends = next.sends || [];
+      paint();
+    }
+
+    paint();
+    return { render: render, open: function () { state.open = true; card.hidden = false; pill.setAttribute("aria-expanded", "true"); }, showValues: function () { state.showValues = true; paint(); } };
+  }
+
+  g.RoboVeilWidget = { mount: mount, chipClass: chipClass };
+})(typeof globalThis !== "undefined" ? globalThis : this);

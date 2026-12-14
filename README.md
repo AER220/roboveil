@@ -21,8 +21,37 @@ Built by [Edouard Agbor](https://github.com/AER220). Live demo page: [aer220.git
 
 RoboVeil is a technical safeguard that helps meet privacy and IRB requirements. It is not automatic legal or IRB compliance, and it is not a complete privacy guarantee.
 
+## Download the browser extension
+
+The extension works by itself in Chrome, Edge, Brave, Comet, and Firefox, including the AI prompt boxes in Gmail and Outlook on the web. No Python and no terminal. Gmail and Outlook already store the mailbox. RoboVeil redacts what you type into the AI prompt. It does not remove mail that is already on those servers.
+
+Download the latest packages from the [GitHub release](https://github.com/AER220/roboveil/releases/latest):
+
+- [roboveil-chromium.zip](https://github.com/AER220/roboveil/releases/latest/download/roboveil-chromium.zip) for Chrome, Edge, Brave, and Comet
+- [roboveil-firefox.xpi](https://github.com/AER220/roboveil/releases/latest/download/roboveil-firefox.xpi) for Firefox
+
+Those links work after a version tag such as `v1.2.0` is published. The workflow `.github/workflows/release-extension.yml` builds the files and attaches them to that release. Until the first tag exists, load `adapters/browser_extension/extension` from a git checkout instead.
+
+Chromium (Chrome, Edge, Brave, Comet):
+
+1. Download `roboveil-chromium.zip` and unzip it.
+2. Open the extensions page (`chrome://extensions`, `edge://extensions`, or `brave://extensions`).
+3. Turn on Developer mode.
+4. Click Load unpacked and choose the unzipped folder (the one that contains `manifest.json`).
+
+Firefox:
+
+1. Download `roboveil-firefox.xpi`.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Click Load Temporary Add-on and choose the `.xpi` file.
+
+One-click install needs a Chrome Web Store or Firefox Add-ons listing. Listing text is in `adapters/browser_extension/store/LISTING.md`. Safari is not in this package. It needs Xcode on a Mac (`safari-web-extension-converter`) and is planned.
+
+Screenshots and the rest of the steps are in `adapters/browser_extension/README.md`.
+
 ## Contents
 
+- [Download the browser extension](#download-the-browser-extension)
 - [PC quick start](#pc-quick-start)
 - [Drop-in OpenAI proxy](#drop-in-openai-proxy)
 - [Browser extension](#browser-extension)

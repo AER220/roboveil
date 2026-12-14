@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -114,6 +115,16 @@ def test_bridge_rejects_raw_fields_and_foreign_origins(bridge):
     assert status == 400
     assert "Jane Doe" not in state.log.path.read_text()
     assert state.log.path.read_text() == before
+    for extra in (
+        {"items": [{"placeholder": "[NAME_1]", "entityType": "PERSON", "value": "Jane Doe"}]},
+        {"outgoing": "My name is Jane Doe"},
+        {"value": "Jane Doe"},
+    ):
+        payload = {"counts": {"PERSON": 1}, "host": "chatgpt.com", "mode": "core"}
+        payload.update(extra)
+        status, _headers, _body = _request(base + "/api/event", payload)
+        assert status == 400
+        assert "Jane Doe" not in state.log.path.read_text()
 
     status, headers, _body = _request(
         base + "/api/redact",
@@ -174,15 +185,33 @@ def test_unpacked_folder_has_no_reserved_names():
     assert bad == [], bad
 
 
+def test_release_packages_have_no_underscore_names(tmp_path, monkeypatch):
+    from adapters.browser_extension.pack import build
+
+    monkeypatch.setattr("adapters.browser_extension.pack.OUT", tmp_path)
+    chrome, firefox = build()
+    for path in (chrome, firefox):
+        with zipfile.ZipFile(path) as archive:
+            names = archive.namelist()
+        assert "manifest.json" in names
+        assert "background.js" in names
+        assert not any(part.startswith("_") for name in names for part in name.split("/"))
+        manifest = json.loads(zipfile.ZipFile(path).read("manifest.json"))
+    assert manifest["manifest_version"] == 3
+    assert manifest["background"]["service_worker"] == "background.js"
+    assert manifest["browser_specific_settings"]["gecko"]["id"] == "roboveil@roboveil.addon"
+
+
 def test_js_redact_and_unmask():
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed")
-    proc = subprocess.run(
-        [node, "--test", str(EXT / "redact.test.js")],
-        cwd=EXT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stdout + proc.stderr
+    for name in ("redact.test.js", "composer.test.js"):
+        proc = subprocess.run(
+            [node, "--test", str(EXT / name)],
+            cwd=EXT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, name + "\n" + proc.stdout + proc.stderr

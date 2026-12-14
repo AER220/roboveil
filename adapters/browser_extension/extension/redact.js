@@ -6,11 +6,18 @@ map in the object the caller passes in. The fallback regex runs only
 when the bridge is not reachable. It is not a second copy of PIIEngine.
 */
 (function (root, factory) {
-  var api = factory();
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = api;
+  var api;
+  try {
+    api = factory();
+  } catch (err) {
+    try { document.documentElement.dataset.redactError = String(err && err.message || err); } catch (e) {}
+    return;
   }
+  try {
+    if (typeof document === "undefined" && typeof module !== "undefined" && module.exports) module.exports = api;
+  } catch (err2) { /* content scripts keep the global */ }
   root.RoboVeilRedact = api;
+  try { document.documentElement.dataset.redactOk = "1"; } catch (e2) {}
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   var LABELS = {
     PERSON: "NAME",
@@ -44,7 +51,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
   };
 
   function emptyMemory() {
-    return { byValue: {}, counters: {}, map: {} };
+    return { byValue: {}, counters: {}, map: {}, types: {} };
   }
 
   function luhnOk(digits) {
@@ -170,13 +177,18 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return kept;
   }
 
-  function remember(memory, label, value) {
+  function remember(memory, label, value, entityType) {
     var key = label + "\n" + value;
-    if (memory.byValue[key]) return memory.byValue[key];
+    if (!memory.types) memory.types = {};
+    if (memory.byValue[key]) {
+      if (entityType) memory.types[memory.byValue[key]] = entityType;
+      return memory.byValue[key];
+    }
     memory.counters[label] = (memory.counters[label] || 0) + 1;
     var token = "[" + label + "_" + memory.counters[label] + "]";
     memory.byValue[key] = token;
     memory.map[token] = value;
+    memory.types[token] = entityType || "ID";
     return token;
   }
 
@@ -191,7 +203,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       if (sp.start < 0 || sp.end > text.length || sp.start >= sp.end) continue;
       var value = text.slice(sp.start, sp.end);
       var label = sp.label || LABELS[sp.entity_type] || "ID";
-      var token = remember(memory, label, value);
+      var token = remember(memory, label, value, sp.entity_type || "ID");
       redacted = redacted.slice(0, sp.start) + token + redacted.slice(sp.end);
       var type = sp.entity_type || "ID";
       counts[type] = (counts[type] || 0) + 1;
@@ -215,7 +227,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       if (redacted.indexOf(item.temp) < 0) return { ok: false };
       var value = original.slice(item.start, item.end);
       var label = item.label || LABELS[item.entity_type] || "ID";
-      var token = remember(memory, label, value);
+      var token = remember(memory, label, value, item.entity_type || "ID");
       redacted = redacted.split(item.temp).join(token);
       var type = item.entity_type || "ID";
       counts[type] = (counts[type] || 0) + 1;

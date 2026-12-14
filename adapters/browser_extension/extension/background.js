@@ -1,66 +1,84 @@
-/* Service worker. Talks to the loopback bridge, or uses the fallback regex. */
+/* Service worker. Built-in redaction always runs in this browser.
+   The local Python bridge is optional. It is used when it answers, and only
+   counts are posted to it. Real values stay in session storage. */
 
-importScripts("redact.js");
+importScripts("api.js", "redact.js", "composer.js");
 
 var CORE = "http://127.0.0.1:8787";
 var memory = RoboVeilRedact.emptyMemory();
 var sessionCount = 0;
-var mode = "fallback";
+var sends = [];
+var mode = "builtin";
 var enabled = true;
+var swap = true;
 var nerBackend = "";
 
-var ready = new Promise(function (resolve) {
-  chrome.storage.local.get({ enabled: true }, function (local) {
-    enabled = local.enabled !== false;
-    chrome.storage.session.get(["byValue", "counters", "map", "sessionCount"], function (saved) {
-      if (saved.byValue) memory.byValue = saved.byValue;
-      if (saved.counters) memory.counters = saved.counters;
-      if (saved.map) memory.map = saved.map;
-      if (typeof saved.sessionCount === "number") sessionCount = saved.sessionCount;
-      resolve();
-    });
-  });
-});
+var ready = (async function () {
+  var local = await RoboVeilApi.storageGet("local", { enabled: true, swap: true, useCore: false });
+  enabled = local.enabled !== false;
+  swap = local.swap !== false;
+  useCore = local.useCore === true;
+  var saved = await RoboVeilApi.storageGet("session", {});
+  if (saved.byValue) memory.byValue = saved.byValue;
+  if (saved.counters) memory.counters = saved.counters;
+  if (saved.map) memory.map = saved.map;
+  if (saved.types) memory.types = saved.types;
+  if (typeof saved.sessionCount === "number") sessionCount = saved.sessionCount;
+  if (Array.isArray(saved.sends)) sends = saved.sends.slice(-12);
+})();
 
 function paintBadge() {
+  var root = RoboVeilApi.api();
+  if (!root || !root.action) return;
+  var text = "IN";
+  var color = "#0b4f8a";
   if (!enabled) {
-    chrome.action.setBadgeText({ text: "OFF" });
-    chrome.action.setBadgeBackgroundColor({ color: "#4b5563" });
-    return;
+    text = "OFF";
+    color = "#4b5563";
+  } else if (mode === "core") {
+    text = "CORE";
+    color = "#0d6b4c";
   }
-  if (mode === "core") {
-    chrome.action.setBadgeText({ text: "CORE" });
-    chrome.action.setBadgeBackgroundColor({ color: "#0f766e" });
-    return;
-  }
-  chrome.action.setBadgeText({ text: "REGEX" });
-  chrome.action.setBadgeBackgroundColor({ color: "#b45309" });
+  try {
+    root.action.setBadgeText({ text: text });
+    root.action.setBadgeBackgroundColor({ color: color });
+  } catch (err) { /* Firefox may lack a badge on some pages. */ }
 }
 
+var useCore = false;
+var coreUp = false;
+
 async function probeCore() {
+  if (!useCore) {
+    mode = "builtin";
+    return false;
+  }
   try {
-    var response = await fetch(CORE + "/health", { cache: "no-store", signal: AbortSignal.timeout(1200) });
+    var response = await fetch(CORE + "/health", { cache: "no-store", signal: AbortSignal.timeout(200) });
     if (!response.ok) throw new Error("health");
     var body = await response.json();
     mode = "core";
+    coreUp = true;
     nerBackend = body.ner_backend || "";
     return true;
   } catch (err) {
-    mode = "fallback";
+    mode = "builtin";
+    coreUp = false;
     nerBackend = "";
     return false;
   }
 }
 
 async function persist() {
-  await chrome.storage.session.set({
+  await RoboVeilApi.storageSet("session", {
     byValue: memory.byValue,
     counters: memory.counters,
     map: memory.map,
+    types: memory.types,
     sessionCount: sessionCount,
-    mode: mode
+    sends: sends.slice(-12)
   });
-  await chrome.storage.local.set({ enabled: enabled });
+  await RoboVeilApi.storageSet("local", { enabled: enabled, swap: swap, useCore: useCore });
 }
 
 function sumCounts(results) {
@@ -73,19 +91,37 @@ function sumCounts(results) {
   return counts;
 }
 
+function itemsIn(original, redacted) {
+  var items = [];
+  Object.keys(memory.map || {}).forEach(function (token) {
+    if (!redacted || redacted.indexOf(token) < 0) return;
+    var value = memory.map[token];
+    if (!value || original.indexOf(value) < 0) return;
+    items.push({
+      placeholder: token,
+      entityType: (memory.types && memory.types[token]) || "ID",
+      value: value
+    });
+  });
+  items.sort(function (a, b) { return original.indexOf(a.value) - original.indexOf(b.value); });
+  return items;
+}
+
 async function logEvent(counts, host) {
   var total = Object.keys(counts).reduce(function (n, key) { return n + counts[key]; }, 0);
   if (!total || mode !== "core") return;
+  var payload = RoboVeilComposer.bridgeEventFromSend({ items: Object.keys(counts).map(function (key) {
+    return { entityType: key, placeholder: "", value: "" };
+  }) }, host, "core");
+  payload.counts = counts;
   try {
     await fetch(CORE + "/api/event", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ counts: counts, host: host || "", mode: "core" }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(1500)
     });
-  } catch (err) {
-    /* The redaction already happened in the browser. The receipt line is skipped if the bridge drops. */
-  }
+  } catch (err) { /* Built-in mode still redacts if the bridge drops. */ }
 }
 
 async function redactWithCore(texts) {
@@ -101,14 +137,12 @@ async function redactWithCore(texts) {
   nerBackend = body.ner_backend || nerBackend;
   return texts.map(function (text, index) {
     var stable = RoboVeilRedact.stabilize(text, body.results[index], memory);
-    if (!stable.ok) {
-      return RoboVeilRedact.applySpans(text, RoboVeilRedact.fallbackSpans(text), memory);
-    }
+    if (!stable.ok) return RoboVeilRedact.applySpans(text, RoboVeilRedact.fallbackSpans(text), memory);
     return stable;
   });
 }
 
-function redactWithFallback(texts) {
+function redactWithBuiltin(texts) {
   return texts.map(function (text) {
     return RoboVeilRedact.applySpans(text, RoboVeilRedact.fallbackSpans(text), memory);
   });
@@ -120,43 +154,56 @@ async function redactTexts(texts, host) {
     return {
       ok: true,
       enabled: false,
+      swap: swap,
       mode: "off",
       results: texts.map(function (text) {
-        return { redacted: text, counts: {}, added: 0 };
+        return { redacted: text, counts: {}, added: 0, items: [] };
       }),
       sessionCount: sessionCount,
-      map: memory.map
+      map: memory.map,
+      sends: sends
     };
   }
-  var coreUp = await probeCore();
+  var t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+  var coreReady = useCore ? await probeCore() : false;
   var results;
-  if (coreUp) {
+  if (coreReady) {
     try {
       results = await redactWithCore(texts);
       mode = "core";
     } catch (err) {
-      mode = "fallback";
-      results = redactWithFallback(texts);
+      mode = "builtin";
+      results = redactWithBuiltin(texts);
     }
   } else {
-    results = redactWithFallback(texts);
+    results = redactWithBuiltin(texts);
   }
+  var ms = Math.round(((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now()) - t0);
   var counts = sumCounts(results);
   var added = Object.keys(counts).reduce(function (n, key) { return n + counts[key]; }, 0);
   sessionCount += added;
   await logEvent(counts, host);
+  var packed = results.map(function (result, index) {
+    return {
+      redacted: result.redacted,
+      counts: result.counts,
+      added: result.added,
+      items: itemsIn(texts[index], result.redacted)
+    };
+  });
   await persist();
   paintBadge();
   return {
     ok: true,
     enabled: true,
+    swap: swap,
     mode: mode,
+    ms: ms,
     nerBackend: nerBackend,
-    results: results.map(function (result) {
-      return { redacted: result.redacted, counts: result.counts, added: result.added };
-    }),
+    results: packed,
     sessionCount: sessionCount,
-    map: memory.map
+    map: memory.map,
+    sends: sends
   };
 }
 
@@ -171,52 +218,80 @@ async function receiptSnapshot() {
   }
 }
 
-chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
-  if (!message || !message.type) return;
-  if (message.type === "redact") {
-    var texts = Array.isArray(message.texts) ? message.texts.filter(function (item) { return typeof item === "string"; }) : [];
-    redactTexts(texts, typeof message.host === "string" ? message.host : "").then(sendResponse).catch(function (err) {
-      sendResponse({ ok: false, error: String(err && err.message || err) });
-    });
-    return true;
-  }
-  if (message.type === "status") {
-    ready.then(probeCore).then(receiptSnapshot).then(function (receipt) {
-      paintBadge();
-      sendResponse({
-        ok: true,
-        enabled: enabled,
-        mode: enabled ? mode : "off",
-        nerBackend: nerBackend,
-        sessionCount: sessionCount,
-        receipt: receipt
+function publicStatus(receipt) {
+  return {
+    ok: true,
+    enabled: enabled,
+    swap: swap,
+    mode: enabled ? mode : "off",
+    nerBackend: nerBackend,
+    sessionCount: sessionCount,
+    sends: sends,
+    receipt: receipt || null
+  };
+}
+
+var root = RoboVeilApi.api();
+if (root && root.runtime && root.runtime.onMessage) {
+  root.runtime.onMessage.addListener(function (message, sender, sendResponse) {
+    if (!message || !message.type) return;
+    if (message.type === "redact") {
+      var texts = Array.isArray(message.texts) ? message.texts.filter(function (item) { return typeof item === "string"; }) : [];
+      redactTexts(texts, typeof message.host === "string" ? message.host : "").then(sendResponse).catch(function (err) {
+        sendResponse({ ok: false, error: String(err && err.message || err) });
       });
-    }).catch(function () {
-      sendResponse({ ok: true, enabled: enabled, mode: enabled ? mode : "off", sessionCount: sessionCount, receipt: null });
-    });
-    return true;
-  }
-  if (message.type === "setEnabled") {
-    enabled = Boolean(message.enabled);
-    chrome.storage.local.set({ enabled: enabled }, function () {
-      paintBadge();
-      sendResponse({ ok: true, enabled: enabled });
-    });
-    return true;
-  }
-  if (message.type === "getMap") {
-    ready.then(function () {
-      sendResponse({ ok: true, map: memory.map, mode: mode, enabled: enabled });
-    });
-    return true;
-  }
-});
+      return true;
+    }
+    if (message.type === "status") {
+      ready.then(function () {
+        if (!message.receipt || !useCore) {
+          paintBadge();
+          sendResponse(publicStatus(null));
+          return;
+        }
+        return receiptSnapshot().then(function (receipt) {
+          paintBadge();
+          sendResponse(publicStatus(receipt));
+        });
+      }).catch(function () { sendResponse(publicStatus(null)); });
+      return true;
+    }
+    if (message.type === "setEnabled") {
+      enabled = message.enabled !== false;
+      RoboVeilApi.storageSet("local", { enabled: enabled, swap: swap, useCore: useCore }).then(function () {
+        paintBadge();
+        sendResponse({ ok: true, enabled: enabled, swap: swap });
+      });
+      return true;
+    }
+    if (message.type === "setSwap") {
+      swap = message.swap !== false;
+      RoboVeilApi.storageSet("local", { enabled: enabled, swap: swap, useCore: useCore }).then(function () {
+        sendResponse({ ok: true, enabled: enabled, swap: swap });
+      });
+      return true;
+    }
+    if (message.type === "recordKept") {
+      var record = RoboVeilComposer.buildKeptRecord(message.record || {});
+      record.id = String(Date.now());
+      sends.unshift(record);
+      sends = sends.slice(0, 12);
+      persist().then(function () { sendResponse({ ok: true, sends: sends, sessionCount: sessionCount }); });
+      return true;
+    }
+    if (message.type === "clearKept") {
+      sends = [];
+      persist().then(function () { sendResponse({ ok: true, sends: sends }); });
+      return true;
+    }
+    if (message.type === "getMap") {
+      ready.then(function () { sendResponse({ ok: true, map: memory.map, mode: mode, enabled: enabled, swap: swap }); });
+      return true;
+    }
+  });
+}
 
-chrome.storage.onChanged.addListener(function (changes, area) {
-  if (area === "local" && changes.enabled) {
-    enabled = changes.enabled.newValue !== false;
-    paintBadge();
-  }
+ready.then(function () {
+  paintBadge();
+  if (useCore) return probeCore().then(paintBadge);
 });
-
-ready.then(probeCore).then(paintBadge);

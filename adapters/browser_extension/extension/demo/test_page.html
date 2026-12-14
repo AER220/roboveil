@@ -2,36 +2,42 @@
 <html lang="en" data-roboveil-demo="1">
 <head>
   <meta charset="utf-8">
-  <title>RoboVeil demo chat</title>
+  <title>RoboVeil</title>
   <link rel="stylesheet" href="demo.css">
 </head>
 <body>
   <main>
-    <header>
-      <h1>RoboVeil demo chat</h1>
-      <p>Local test page. Nothing on this page is sent to an AI service. Press Send to compare the redacted request with the words that stay on screen.</p>
-    </header>
+    <p class="kicker">On this computer</p>
+    <h1>Your data stayed here.</h1>
+    <p class="lede">Type a message and press Send. Names, emails, phones, and street addresses turn into placeholders before they would leave. The real words stay in this browser.</p>
     <label for="prompt">Your message</label>
     <textarea id="prompt">My name is Jane Doe, email jane@example.com, call 315-555-0100, I live at 12 Main St</textarea>
-    <button id="send" type="button">Send</button>
+    <button id="send" class="send" type="button">Send</button>
+    <div class="stage">
+      <p id="morph" class="morph">Press Send. Each detail turns into a placeholder.</p>
+      <div id="moment" class="moment" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Verified. Your data stayed here.</span>
+      </div>
+    </div>
     <div class="columns">
-      <section>
-        <h2>What would be sent</h2>
+      <section class="pane">
+        <h2>What the AI sees</h2>
         <pre id="outbound" data-roboveil-keep="1">Press Send.</pre>
         <h3>Reply as the model would write it</h3>
         <pre id="reply-wire" data-roboveil-keep="1">Press Send.</pre>
       </section>
-      <section>
+      <section class="pane">
         <h2>What you see</h2>
-        <div id="screen">Press Send. This side is filled back in inside the browser.</div>
+        <div id="screen">Press Send. With Swap on screen, the real words come back here only.</div>
       </section>
     </div>
-    <p class="note">Placeholders such as [NAME_1] are what would leave this machine. The right side puts the original words back for you. The map stays in this browser session.</p>
+    <p class="note">Nothing on this page is sent to an AI service. The pill in the corner is the same control you get on ChatGPT, Gemini, and Claude.</p>
   </main>
   <script>
     document.getElementById("send").addEventListener("click", function () {
       if (document.documentElement.dataset.roboveil === "on") return;
-      document.getElementById("outbound").textContent = "Load the RoboVeil extension (Load unpacked) to redact this page.";
+      document.getElementById("outbound").textContent = "Load the RoboVeil extension to redact this page.";
     });
   </script>
 </body>

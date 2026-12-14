@@ -9,6 +9,7 @@ __pycache__/
 dist/
 build/
 outputs/
+adapters/browser_extension/release/
 models/vosk*/
 models/whisper*/
 models/*.zip
