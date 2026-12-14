@@ -34,6 +34,7 @@
       if (!status) return;
       swap = status.swap !== false;
       lastMap = {};
+      if (status.positions && status.positions[location.host]) status.place = status.positions[location.host];
       if (widget) widget.render(status);
       scheduleShields(status.enabled !== false);
     });
@@ -405,8 +406,17 @@
       },
       onSendAnyway: function () {
         window.postMessage({ source: "roboveil-content", kind: "send-anyway" }, "*");
+      },
+      onPlace: function (spot) {
+        RoboVeilApi.sendMessage({ type: "setPlace", host: location.host, place: spot });
       }
     });
+    var runtime = RoboVeilApi.api();
+    if (runtime && runtime.runtime && runtime.runtime.onMessage) {
+      runtime.runtime.onMessage.addListener(function (message) {
+        if (message && message.type === "togglePanel" && widget) widget.toggle();
+      });
+    }
     refresh();
     scheduleShields(true);
     window.addEventListener("scroll", function () { scheduleShields(true); }, true);

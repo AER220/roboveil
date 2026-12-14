@@ -1006,13 +1006,34 @@ not touch the DOM, so the node tests can run them.
   }
 
   function containsRaw(text, pairs) {
-    var hay = String(text || "");
+    var hay = norm(text);
     var list = pairs || [];
     for (var i = 0; i < list.length; i++) {
       var value = list[i] && list[i].value;
-      if (value && value.length >= 2 && hay.indexOf(value) >= 0) return true;
+      var folded = norm(value);
+      if (folded && folded.length >= 2 && hay.indexOf(folded) >= 0) return true;
     }
     return false;
+  }
+
+  function keptFingerprint(record) {
+    var items = ((record && record.items) || []).map(function (item) {
+      return (item.placeholder || "") + "\n" + (item.value || "");
+    }).sort();
+    return items.join("\n") + "\n" + (record && record.blocked ? "blocked" : "ok");
+  }
+
+  function collapseKept(sends, record) {
+    var list = (sends || []).slice();
+    if (list[0] && list[0].blocked && record && record.blocked && keptFingerprint(list[0]) === keptFingerprint(record)) {
+      var first = Object.assign({}, list[0]);
+      first.repeat = (first.repeat || 1) + 1;
+      list[0] = first;
+      return list;
+    }
+    var next = Object.assign({ repeat: 1 }, record || {});
+    list.unshift(next);
+    return list.slice(0, 12);
   }
 
   function scrubBody(body, pairs) {
@@ -1140,6 +1161,7 @@ not touch the DOM, so the node tests can run them.
     readComposer: readComposer,
     writeComposer: writeComposer,
     containsRaw: containsRaw,
+    collapseKept: collapseKept,
     scrubBody: scrubBody,
     decideComposerSend: decideComposerSend,
     decideNetwork: decideNetwork,
@@ -1223,9 +1245,18 @@ not touch the DOM, so the node tests can run them.
         replay(lastAttempt);
         return;
       }
-      RoboVeilComposer.writeComposer(composer, res.redacted || "");
-      var readback = RoboVeilComposer.readComposer(composer);
-      return ask("confirm", { readback: readback, redacted: res.redacted || "" });
+      var redacted = res.redacted || "";
+      var started = Date.now();
+      function settle() {
+        RoboVeilComposer.writeComposer(composer, redacted);
+        var readback = RoboVeilComposer.readComposer(composer);
+        var stuck = RoboVeilComposer.norm(readback) !== RoboVeilComposer.norm(redacted);
+        if (!stuck || Date.now() - started > 300) {
+          return ask("confirm", { readback: readback, redacted: redacted });
+        }
+        return new Promise(function (resolve) { setTimeout(resolve, 50); }).then(settle);
+      }
+      return settle();
     }).then(function (decision) {
       if (!decision) return;
       if (!decision.allow) {

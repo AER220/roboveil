@@ -112,3 +112,28 @@ test("a readable body that still contains a raw value is blocked", () => {
   });
   assert.equal(decision.action, "block");
 });
+
+test("extra spaces still count as the original value", () => {
+  const decision = c.decideComposerSend({
+    enabled: true,
+    ok: true,
+    original: "Hi my name is  Jane Doe",
+    redacted: "Hi my name is  [NAME_1]",
+    readback: "Hi my name is Jane Doe",
+    pairs: [{ value: "Jane  Doe", token: "[NAME_1]" }],
+    count: 1
+  });
+  assert.equal(decision.action, "block");
+});
+
+test("repeated blocked sends collapse into one row", () => {
+  const blocked = { blocked: true, verified: false, items: [{ placeholder: "[NAME_1]", value: "Jane Doe" }] };
+  let sends = c.collapseKept([], blocked);
+  sends = c.collapseKept(sends, blocked);
+  sends = c.collapseKept(sends, blocked);
+  assert.equal(sends.length, 1);
+  assert.equal(sends[0].repeat, 3);
+  sends = c.collapseKept(sends, { blocked: false, verified: true, items: blocked.items });
+  assert.equal(sends.length, 2);
+  assert.equal(sends[0].verified, true);
+});

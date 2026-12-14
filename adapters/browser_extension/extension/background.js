@@ -24,6 +24,7 @@ var ready = (async function () {
     workTerms.client = String(local.workTerms.client || "");
     workTerms.project = String(local.workTerms.project || "");
   }
+  if (local.positions && typeof local.positions === "object") positions = local.positions;
   var saved = await RoboVeilApi.storageGet("session", {});
   if (saved.byValue) memory.byValue = saved.byValue;
   if (saved.counters) memory.counters = saved.counters;
@@ -55,6 +56,7 @@ function paintBadge() {
 var useCore = false;
 var customWords = [];
 var workTerms = { company: "", client: "", project: "" };
+var positions = {};
 
 function localState() {
   return {
@@ -62,7 +64,8 @@ function localState() {
     swap: swap,
     useCore: useCore,
     customWords: customWords,
-    workTerms: workTerms
+    workTerms: workTerms,
+    positions: positions
   };
 }
 
@@ -266,6 +269,7 @@ function publicStatus(receipt) {
     sends: sends,
     customWords: customWords,
     workTerms: workTerms,
+    positions: positions,
     receipt: receipt || null
   };
 }
@@ -310,6 +314,21 @@ if (root && root.runtime && root.runtime.onMessage) {
       });
       return true;
     }
+    if (message.type === "setPlace") {
+      var host = typeof message.host === "string" ? message.host.slice(0, 200) : "";
+      var spot = message.place || {};
+      if (host) {
+        positions[host] = {
+          x: typeof spot.x === "number" ? spot.x : null,
+          y: typeof spot.y === "number" ? spot.y : null,
+          docked: spot.docked === true
+        };
+      }
+      RoboVeilApi.storageSet("local", localState()).then(function () {
+        sendResponse({ ok: true });
+      });
+      return true;
+    }
     if (message.type === "setCustom") {
       customWords = Array.isArray(message.customWords) ? message.customWords.map(String).slice(0, 40) : customWords;
       if (message.workTerms && typeof message.workTerms === "object") {
@@ -327,8 +346,7 @@ if (root && root.runtime && root.runtime.onMessage) {
     if (message.type === "recordKept") {
       var record = RoboVeilComposer.buildKeptRecord(message.record || {});
       record.id = String(Date.now());
-      sends.unshift(record);
-      sends = sends.slice(0, 12);
+      sends = RoboVeilComposer.collapseKept(sends, record);
       persist().then(function () { sendResponse({ ok: true, sends: sends, sessionCount: sessionCount }); });
       return true;
     }
@@ -348,3 +366,16 @@ ready.then(function () {
   paintBadge();
   if (useCore) return probeCore().then(paintBadge);
 });
+
+if (root && root.commands && root.commands.onCommand) {
+  root.commands.onCommand.addListener(function (command) {
+    if (command !== "toggle-panel" || !root.tabs) return;
+    var query = root.tabs.query({ active: true, currentWindow: true });
+    if (!query || !query.then) return;
+    query.then(function (tabs) {
+      if (!tabs || !tabs[0]) return;
+      var sent = root.tabs.sendMessage(tabs[0].id, { type: "togglePanel" });
+      if (sent && sent.catch) sent.catch(function () {});
+    }).catch(function () {});
+  });
+}

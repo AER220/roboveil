@@ -82,9 +82,11 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
                 assert raw in screen
             assert "[NAME_1]" not in screen
             assert "[EMAIL_1]" in wire
-            assert "built-in" in page.inner_text("#roboveil-badge").lower() or "core" in page.inner_text("#roboveil-badge").lower()
+            assert "roboveil" in page.inner_text("#roboveil-badge").lower()
             page.screenshot(path=str(SHOTS / "screenshot_demo_after_redaction.png"))
             page.locator("#roboveil-badge").click()
+            card = page.inner_text("#roboveil-card").lower()
+            assert "built-in" in card or "core" in card
             page.locator("#rv-swap").click()
             page.wait_for_selector("#screen button.rv-chip", timeout=8000)
             chip = page.locator("#screen button.rv-chip").first

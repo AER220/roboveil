@@ -1096,13 +1096,34 @@ not touch the DOM, so the node tests can run them.
   }
 
   function containsRaw(text, pairs) {
-    var hay = String(text || "");
+    var hay = norm(text);
     var list = pairs || [];
     for (var i = 0; i < list.length; i++) {
       var value = list[i] && list[i].value;
-      if (value && value.length >= 2 && hay.indexOf(value) >= 0) return true;
+      var folded = norm(value);
+      if (folded && folded.length >= 2 && hay.indexOf(folded) >= 0) return true;
     }
     return false;
+  }
+
+  function keptFingerprint(record) {
+    var items = ((record && record.items) || []).map(function (item) {
+      return (item.placeholder || "") + "\n" + (item.value || "");
+    }).sort();
+    return items.join("\n") + "\n" + (record && record.blocked ? "blocked" : "ok");
+  }
+
+  function collapseKept(sends, record) {
+    var list = (sends || []).slice();
+    if (list[0] && list[0].blocked && record && record.blocked && keptFingerprint(list[0]) === keptFingerprint(record)) {
+      var first = Object.assign({}, list[0]);
+      first.repeat = (first.repeat || 1) + 1;
+      list[0] = first;
+      return list;
+    }
+    var next = Object.assign({ repeat: 1 }, record || {});
+    list.unshift(next);
+    return list.slice(0, 12);
   }
 
   function scrubBody(body, pairs) {
@@ -1230,6 +1251,7 @@ not touch the DOM, so the node tests can run them.
     readComposer: readComposer,
     writeComposer: writeComposer,
     containsRaw: containsRaw,
+    collapseKept: collapseKept,
     scrubBody: scrubBody,
     decideComposerSend: decideComposerSend,
     decideNetwork: decideNetwork,
@@ -1249,7 +1271,7 @@ not touch the DOM, so the node tests can run them.
     ".pill {",
     "  position: fixed; top: 16px; right: 16px; z-index: 2147483646;",
     "  display: inline-flex; align-items: center; gap: 8px;",
-    "  height: 40px; padding: 0 12px 0 10px; border-radius: 999px; cursor: pointer;",
+    "  width: 160px; height: 40px; padding: 0 12px 0 10px; border-radius: 999px; cursor: pointer;",
     "  border: 1px solid rgba(255,255,255,.45);",
     "  background: color-mix(in srgb, #0c1424 88%, transparent);",
     "  color: #f8fafc; box-shadow: 0 10px 28px rgba(12,20,36,.22);",
@@ -1259,9 +1281,19 @@ not touch the DOM, so the node tests can run them.
     ".mark { width: 18px; height: 18px; display: block; }",
     ".name { font-weight: 700; letter-spacing: .01em; font-size: 14px; }",
     ".meta { font-size: 12px; color: #d7e3f0; }",
+    ".pill.ok { background: #0d6b4c; }",
+    ".pill.away { display: none; }",
+    ".head { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: grab; }",
+    ".tab {",
+    "  position: fixed; top: 42%; right: 0; z-index: 2147483646;",
+    "  width: 22px; height: 84px; padding: 0; border: 0; border-radius: 10px 0 0 10px;",
+    "  background: #0c1424; color: #fff; font: 700 11px/1 ui-sans-serif, system-ui, sans-serif;",
+    "  writing-mode: vertical-rl; cursor: pointer; pointer-events: auto;",
+    "}",
+    ".tab:hover, .tab:focus { width: 28px; }",
     ".card {",
     "  position: fixed; top: 64px; right: 16px; z-index: 2147483646;",
-    "  width: min(420px, calc(100vw - 24px)); max-height: min(70vh, 640px); overflow: auto;",
+    "  width: min(320px, calc(100vw - 24px)); max-height: 420px; overflow: auto;",
     "  padding: 14px 14px 12px; border-radius: 18px; pointer-events: auto;",
     "  background: color-mix(in srgb, #ffffff 86%, transparent);",
     "  color: #1c2b3a; border: 1px solid rgba(213,223,235,.9);",
@@ -1274,7 +1306,7 @@ not touch the DOM, so the node tests can run them.
     ".cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }",
     ".col { background: rgba(243,246,250,.85); border-radius: 12px; padding: 8px; min-width: 0; }",
     ".col h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #3e5166; }",
-    ".out { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.4 ui-monospace, Consolas, monospace; }",
+    ".out { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.4 ui-monospace, Consolas, monospace; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }",
     ".status { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; margin: 0 0 8px; }",
     ".status.ok { color: #0d6b4c; }",
     ".status.bad { color: #9f1239; }",
@@ -1379,8 +1411,17 @@ not touch the DOM, so the node tests can run them.
     card.setAttribute("role", "region");
     card.setAttribute("aria-label", "RoboVeil");
 
+    var head = el("div", "head");
     var title = el("h2", "", "RoboVeil");
-    var sub = el("p", "sub", "Your data stayed here.");
+    var dockBtn = el("button", "link", "Dock");
+    dockBtn.type = "button";
+    head.appendChild(title);
+    head.appendChild(dockBtn);
+    var sub = el("p", "sub", "Built-in mode catches common names, addresses, and keys. The optional local app catches more.");
+    var tab = el("button", "tab", "RoboVeil");
+    tab.type = "button";
+    tab.hidden = true;
+    tab.setAttribute("aria-label", "Show RoboVeil");
     var protect = el("label", "row");
     protect.appendChild(el("span", "", "Protection"));
     var protectInput = el("input");
@@ -1403,7 +1444,7 @@ not touch the DOM, so the node tests can run them.
     flip.id = "rv-flip";
     tools.appendChild(flip);
     tools.appendChild(clear);
-    card.appendChild(title);
+    card.appendChild(head);
     card.appendChild(sub);
     card.appendChild(protect);
     card.appendChild(swapRow);
@@ -1433,18 +1474,50 @@ not touch the DOM, so the node tests can run them.
     card.appendChild(tools);
     card.appendChild(words);
     shadow.appendChild(pill);
+    shadow.appendChild(tab);
     shadow.appendChild(card);
     (parent || document.documentElement).appendChild(host);
 
     var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", count: 0, sends: [] };
+    var place = { x: null, y: null, docked: false };
+    var dragging = false;
+
+    function applyPlace() {
+      tab.hidden = !place.docked;
+      pill.classList.toggle("away", place.docked && !state.open);
+      if (place.x == null || place.y == null) {
+        pill.style.top = "16px";
+        pill.style.right = "16px";
+        pill.style.left = "auto";
+        card.style.top = "64px";
+        card.style.right = "16px";
+        card.style.left = "auto";
+        return;
+      }
+      pill.style.left = place.x + "px";
+      pill.style.top = place.y + "px";
+      pill.style.right = "auto";
+      card.style.left = Math.max(8, Math.min(place.x, window.innerWidth - 328)) + "px";
+      card.style.top = Math.max(8, Math.min(place.y + 48, window.innerHeight - 120)) + "px";
+      card.style.right = "auto";
+    }
+
+    function savePlace() {
+      if (handlers && handlers.onPlace) handlers.onPlace({ x: place.x, y: place.y, docked: place.docked });
+    }
 
     function paint() {
       var modeWord = !state.enabled ? "Off" : (state.mode === "core" ? "Core" : "Built-in");
-      meta.textContent = modeWord + " · " + state.count;
+      meta.textContent = String(state.count);
+      pill.classList.toggle("ok", !!(state.sends[0] && state.sends[0].verified));
       pill.setAttribute("aria-label", "RoboVeil " + modeWord + ", " + state.count + " items this session");
       protectInput.checked = state.enabled;
       swapInput.checked = state.swap;
-      sub.textContent = state.enabled ? "Your data stayed here." : "Protection is off. Sends are not changed.";
+      sub.textContent = !state.enabled
+        ? "Protection is off. Sends are not changed."
+        : (state.mode === "core"
+          ? "Local app is on. It catches more than built-in mode."
+          : "Built-in mode catches common names, addresses, and keys. The optional local app catches more.");
       list.textContent = "";
       if (!state.sends.length) {
         list.appendChild(el("p", "empty", "Nothing held back yet. Send a message and the swap shows up here."));
@@ -1455,6 +1528,7 @@ not touch the DOM, so the node tests can run them.
         var status = el("div", "status " + (send.verified ? "ok" : (send.blocked ? "bad" : "")));
         if (send.verified) status.appendChild(check());
         var label = send.verified ? "verified" : (send.blocked ? "not verified, blocked" : "nothing held back");
+        if (send.blocked && send.repeat > 1) label += " · " + send.repeat + " tries";
         status.appendChild(document.createTextNode(label));
         block.appendChild(status);
         var cols = el("div", "cols");
@@ -1495,10 +1569,67 @@ not touch the DOM, so the node tests can run them.
       });
     }
 
+    function setOpen(open) {
+      state.open = open;
+      card.hidden = !open;
+      pill.setAttribute("aria-expanded", open ? "true" : "false");
+      applyPlace();
+    }
     pill.addEventListener("click", function () {
-      state.open = !state.open;
-      card.hidden = !state.open;
-      pill.setAttribute("aria-expanded", state.open ? "true" : "false");
+      if (dragging) return;
+      setOpen(!state.open);
+    });
+    dockBtn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      place.docked = true;
+      setOpen(false);
+      savePlace();
+    });
+    tab.addEventListener("mouseenter", function () {
+      pill.classList.remove("away");
+    });
+    tab.addEventListener("mouseleave", function () {
+      if (place.docked && !state.open) pill.classList.add("away");
+    });
+    tab.addEventListener("click", function () {
+      place.docked = false;
+      setOpen(true);
+      savePlace();
+    });
+    head.addEventListener("pointerdown", function (ev) {
+      if (ev.target === dockBtn) return;
+      var rect = pill.getBoundingClientRect();
+      var startX = ev.clientX;
+      var startY = ev.clientY;
+      var originX = rect.left;
+      var originY = rect.top;
+      dragging = false;
+      function move(e) {
+        var dx = e.clientX - startX;
+        var dy = e.clientY - startY;
+        if (Math.abs(dx) + Math.abs(dy) < 4) return;
+        dragging = true;
+        var x = originX + dx;
+        var y = originY + dy;
+        var w = 160;
+        var h = 40;
+        if (x < 24) x = 8;
+        if (y < 24) y = 8;
+        if (window.innerWidth - (x + w) < 24) x = Math.max(8, window.innerWidth - w - 8);
+        if (window.innerHeight - (y + h) < 24) y = Math.max(8, window.innerHeight - h - 8);
+        place.x = Math.round(x);
+        place.y = Math.round(y);
+        place.docked = false;
+        applyPlace();
+      }
+      function up() {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        if (dragging) savePlace();
+        setTimeout(function () { dragging = false; }, 0);
+      }
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
     });
     protectInput.addEventListener("change", function () {
       state.enabled = protectInput.checked;
@@ -1529,6 +1660,12 @@ not touch the DOM, so the node tests can run them.
       state.mode = next.mode || "builtin";
       state.count = next.sessionCount || 0;
       state.sends = next.sends || [];
+      if (next.place && !dragging) {
+        place.x = typeof next.place.x === "number" ? next.place.x : place.x;
+        place.y = typeof next.place.y === "number" ? next.place.y : place.y;
+        place.docked = next.place.docked === true;
+        applyPlace();
+      }
       if (document.activeElement !== customBox) {
         customBox.value = (next.customWords || []).join("\n");
       }
@@ -1541,7 +1678,13 @@ not touch the DOM, so the node tests can run them.
     }
 
     paint();
-    return { render: render, open: function () { state.open = true; card.hidden = false; pill.setAttribute("aria-expanded", "true"); }, showValues: function () { state.showValues = true; paint(); } };
+    applyPlace();
+    return {
+      render: render,
+      toggle: function () { setOpen(!state.open); },
+      open: function () { setOpen(true); },
+      showValues: function () { state.showValues = true; paint(); }
+    };
   }
 
   g.RoboVeilWidget = { mount: mount, chipClass: chipClass };
@@ -1584,6 +1727,7 @@ not touch the DOM, so the node tests can run them.
       if (!status) return;
       swap = status.swap !== false;
       lastMap = {};
+      if (status.positions && status.positions[location.host]) status.place = status.positions[location.host];
       if (widget) widget.render(status);
       scheduleShields(status.enabled !== false);
     });
@@ -1955,8 +2099,17 @@ not touch the DOM, so the node tests can run them.
       },
       onSendAnyway: function () {
         window.postMessage({ source: "roboveil-content", kind: "send-anyway" }, "*");
+      },
+      onPlace: function (spot) {
+        RoboVeilApi.sendMessage({ type: "setPlace", host: location.host, place: spot });
       }
     });
+    var runtime = RoboVeilApi.api();
+    if (runtime && runtime.runtime && runtime.runtime.onMessage) {
+      runtime.runtime.onMessage.addListener(function (message) {
+        if (message && message.type === "togglePanel" && widget) widget.toggle();
+      });
+    }
     refresh();
     scheduleShields(true);
     window.addEventListener("scroll", function () { scheduleShields(true); }, true);

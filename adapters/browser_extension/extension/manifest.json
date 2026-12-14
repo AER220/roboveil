@@ -31,6 +31,15 @@
   "background": {
     "service_worker": "background.js"
   },
+  "commands": {
+    "toggle-panel": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Y",
+        "mac": "Command+Shift+Y"
+      },
+      "description": "Show or hide the RoboVeil panel"
+    }
+  },
   "action": {
     "default_title": "RoboVeil",
     "default_popup": "popup.html",

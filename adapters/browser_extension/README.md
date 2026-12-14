@@ -34,7 +34,9 @@ From a git checkout, that folder is `adapters/browser_extension/extension`. Do n
 
 A temporary add-on is removed when Firefox closes. A store listing is what makes it stay installed.
 
-Redaction runs when you send, not while you type. On one dev machine the built-in detector took about 0.01 ms for a short sentence. Each release zip is about 55 KB. Standalone mode catches common names, emails, phones, addresses, and common key formats (OpenAI, cloud tokens, private keys, and `.env` assignments). It does not catch every possible secret. If a chip is red, treat it as a real key and rotate it.
+Redaction runs when you send, not while you type. On one dev machine the built-in detector took about 0.04 ms for a short sentence with a key. Standalone mode catches common names (including a cue such as "my name is", a first name plus a capitalized word, and a short signature next to an email), postal lines, emails, phone numbers from many countries, cards, SSNs, bank routing numbers, IBANs, and common key formats. It does not catch every name or every secret. The optional local app is stronger. If a chip is red, treat it as a real key and rotate it.
+
+The pill is about 160px and sits at the top so it does not cover Send. Click it for a panel about 320px wide. Drag the header to move it. Dock parks it as a tab on the right edge. Ctrl+Shift+Y (Command+Shift+Y on Mac) shows or hides the panel. Custom words, plus company, client, and project names, are saved only in this browser. They match whole words.
 
 Swap on screen puts the real value back in the chat, including streamed replies, as long as the placeholder is one this browser stored. Forms such as `[NAME_1]`, `NAME_1`, `[name_1]`, and `**[NAME_1]**` are recognized. Swap off leaves a colored chip. Click a chip to flip that one value. Flip all is in the panel. Those values stay in this browser session and are not sent anywhere by the chip. The text box you type in is not rewritten by the swap. Only the send path redacts what leaves.
 
@@ -44,7 +46,7 @@ On a chat page, with the extension on:
 
 1. You type a prompt that contains a name, email, phone number, street address, or an ID or card-like number.
 2. The request that leaves the browser has placeholders such as `[NAME_1]` and `[EMAIL_1]`.
-3. The on-page badge says `RoboVeil: core` when the local bridge is running, or `RoboVeil: fallback regex` when it is not.
+3. The pill turns green after a send that was verified. The panel says Built-in or Local app.
 4. If the reply contains a placeholder, the page shows the original value. That swap happens in this browser. The model still has the placeholder.
 5. The popup shows the on/off switch, the mode, how many items were redacted this session, and the latest receipt lines (entity types and counts).
 
