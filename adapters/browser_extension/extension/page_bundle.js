@@ -27,21 +27,54 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     US_ADDRESS: "ADDRESS",
     LOCATION: "PLACE",
     ORGANIZATION: "ORG",
-    US_SSN: "ID",
+    US_SSN: "SSN",
+    ITIN: "ITIN",
     CREDIT_CARD: "CARD",
-    ACCOUNT_NUMBER: "ID",
+    CVV: "CVV",
+    ACCOUNT_NUMBER: "BANK",
+    ROUTING: "ROUTING",
+    IBAN: "IBAN",
     DATE_OF_BIRTH: "DOB",
-    HEALTH: "HEALTH"
+    HEALTH: "HEALTH",
+    SECRET: "SECRET",
+    PASSPORT: "PASSPORT",
+    DRIVERS_LICENSE: "LICENSE",
+    MEDICAL_ID: "MEDICAL",
+    IP_ADDRESS: "IP",
+    EMPLOYEE_ID: "EMPLOYEE",
+    EIN: "EIN",
+    SALARY: "SALARY",
+    REFERENCE: "REF",
+    PRIVATE_URL: "URL",
+    CONNECTION: "CONN",
+    MEETING: "MEETING",
+    VIN: "VIN",
+    PLATE: "PLATE",
+    GPS: "GPS",
+    CUSTOM: "CUSTOM"
   };
 
   var PRIORITY = {
-    CREDIT_CARD: 5,
-    US_SSN: 5,
-    EMAIL_ADDRESS: 4,
-    PHONE_NUMBER: 4,
-    US_ADDRESS: 3,
-    PERSON: 2,
-    ACCOUNT_NUMBER: 1
+    SECRET: 8,
+    CREDIT_CARD: 7,
+    US_SSN: 7,
+    ITIN: 7,
+    IBAN: 6,
+    ROUTING: 6,
+    CVV: 6,
+    EMAIL_ADDRESS: 5,
+    PHONE_NUMBER: 5,
+    MEDICAL_ID: 5,
+    US_ADDRESS: 4,
+    PERSON: 3,
+    ACCOUNT_NUMBER: 3,
+    PRIVATE_URL: 3,
+    CONNECTION: 3,
+    CUSTOM: 2
+  };
+
+  var HIGH_RISK = {
+    SECRET: 1, US_SSN: 1, ITIN: 1, CREDIT_CARD: 1, CVV: 1, ROUTING: 1, IBAN: 1, ACCOUNT_NUMBER: 1
   };
 
   var TOKEN_RE = /\[[A-Z][A-Z0-9]*_\d+\]/g;
@@ -71,14 +104,17 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return sum % 10 === 0;
   }
 
-  function pushMatch(spans, start, end, entityType) {
+  function pushMatch(spans, start, end, entityType, provider) {
     if (end <= start) return;
-    spans.push({
+    var span = {
       start: start,
       end: end,
       entity_type: entityType,
       label: LABELS[entityType] || "ID"
-    });
+    };
+    if (provider) span.provider = provider;
+    if (HIGH_RISK[entityType]) span.highRisk = true;
+    spans.push(span);
   }
 
   function collectRegex(text, re, entityType, spans, useGroup) {
@@ -110,6 +146,129 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
         if (raw.charCodeAt(i) >= 48 && raw.charCodeAt(i) <= 57) last = i;
       }
       pushMatch(spans, start, match.index + last + 1, "CREDIT_CARD");
+    }
+  }
+
+  function addSecret(text, spans, re, provider, group) {
+    re.lastIndex = 0;
+    var match;
+    while ((match = re.exec(text))) {
+      var piece = group ? match[group] : match[0];
+      if (!piece) continue;
+      var local = match[0].lastIndexOf(piece);
+      var start = match.index + (local < 0 ? 0 : local);
+      pushMatch(spans, start, start + piece.length, "SECRET", provider);
+      if (match[0].length === 0) re.lastIndex += 1;
+    }
+  }
+
+  function cueSecret(text, spans, cueRe, valueRe, provider) {
+    cueRe.lastIndex = 0;
+    var cue;
+    while ((cue = cueRe.exec(text))) {
+      var windowText = text.slice(cue.index, Math.min(text.length, cue.index + 180));
+      valueRe.lastIndex = 0;
+      var found = valueRe.exec(windowText);
+      if (!found) continue;
+      var piece = found[1] || found[0];
+      var local = windowText.lastIndexOf(piece);
+      var start = cue.index + (local < 0 ? found.index : local);
+      pushMatch(spans, start, start + piece.length, "SECRET", provider);
+    }
+  }
+
+  function entropyOk(value) {
+    if (!value || value.length < 20) return false;
+    var kinds = { d: 0, l: 0, u: 0, s: 0 };
+    var seen = Object.create(null);
+    for (var i = 0; i < value.length; i++) {
+      var c = value.charCodeAt(i);
+      seen[value.charAt(i)] = 1;
+      if (c >= 48 && c <= 57) kinds.d = 1;
+      else if (c >= 97 && c <= 122) kinds.l = 1;
+      else if (c >= 65 && c <= 90) kinds.u = 1;
+      else kinds.s = 1;
+    }
+    var uniq = Object.keys(seen).length;
+    return uniq >= 8 && (kinds.d + kinds.l + kinds.u + kinds.s) >= 2;
+  }
+
+  function secretSpans(text, spans) {
+    var pem = "-----BEGIN " + "PRIVATE KEY-----";
+    var pemEnd = "-----END " + "PRIVATE KEY-----";
+    var rsa = "-----BEGIN " + "RSA PRIVATE KEY-----";
+    var rsaEnd = "-----END " + "RSA PRIVATE KEY-----";
+    var ssh = "-----BEGIN " + "OPENSSH PRIVATE KEY-----";
+    var sshEnd = "-----END " + "OPENSSH PRIVATE KEY-----";
+    var pgp = "-----BEGIN " + "PGP PRIVATE KEY BLOCK-----";
+    var pgpEnd = "-----END " + "PGP PRIVATE KEY BLOCK-----";
+    [[pem, pemEnd, "PEM private key"], [rsa, rsaEnd, "PEM private key"], [ssh, sshEnd, "OpenSSH private key"], [pgp, pgpEnd, "PGP private key"]].forEach(function (pair) {
+      var from = 0;
+      while (from < text.length) {
+        var a = text.indexOf(pair[0], from);
+        if (a < 0) break;
+        var b = text.indexOf(pair[1], a + pair[0].length);
+        var end = b < 0 ? Math.min(text.length, a + pair[0].length + 80) : b + pair[1].length;
+        pushMatch(spans, a, end, "SECRET", pair[2]);
+        from = end;
+      }
+    });
+
+    addSecret(text, spans, /\bsk-(?:proj-)?[A-Za-z0-9_-]{16,}\b/g, "OpenAI key");
+    addSecret(text, spans, /\bsk-ant-[A-Za-z0-9_-]{12,}\b/g, "Anthropic key");
+    addSecret(text, spans, /\bxai-[A-Za-z0-9_-]{12,}\b/g, "xAI key");
+    addSecret(text, spans, /\bgsk_[A-Za-z0-9]{12,}\b/g, "Groq key");
+    addSecret(text, spans, /\bhf_[A-Za-z0-9]{12,}\b/g, "Hugging Face key");
+    addSecret(text, spans, /\br8_[A-Za-z0-9]{12,}\b/g, "Replicate key");
+    addSecret(text, spans, /\bAIza[0-9A-Za-z_-]{20,}\b/g, "Google API key");
+    addSecret(text, spans, /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, "AWS access key");
+    addSecret(text, spans, /\bgithub_pat_[A-Za-z0-9_]{12,}\b/g, "GitHub token");
+    addSecret(text, spans, /\bgh(?:p|o|u|s|r)_[A-Za-z0-9]{12,}\b/g, "GitHub token");
+    addSecret(text, spans, /\bglpat-[A-Za-z0-9_-]{12,}\b/g, "GitLab token");
+    addSecret(text, spans, /\b(?:sk|rk)_live_[A-Za-z0-9]{8,}\b/g, "Stripe key");
+    addSecret(text, spans, /\bsk_test_[A-Za-z0-9]{8,}\b/g, "Stripe test key");
+    addSecret(text, spans, /\bwhsec_[A-Za-z0-9]{8,}\b/g, "Stripe webhook secret");
+    addSecret(text, spans, /\bSG\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "SendGrid key");
+    addSecret(text, spans, /\bkey-[A-Za-z0-9]{16,}\b/g, "Mailgun key");
+    addSecret(text, spans, /\bxox[bpa]-[A-Za-z0-9-]{10,}\b/g, "Slack token");
+    addSecret(text, spans, /hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{8,}/g, "Slack webhook");
+    addSecret(text, spans, /discord(?:app)?\.com\/api\/webhooks\/[0-9]{6,}\/[A-Za-z0-9_-]{8,}/g, "Discord webhook");
+    addSecret(text, spans, /\b\d{8,12}:[A-Za-z0-9_-]{30,}\b/g, "Telegram bot token");
+    addSecret(text, spans, /\bnpm_[A-Za-z0-9]{12,}\b/g, "npm token");
+    addSecret(text, spans, /\bpypi-[A-Za-z0-9_-]{12,}\b/g, "PyPI token");
+    addSecret(text, spans, /\bshp(?:at|ss)_[A-Za-z0-9]{10,}\b/g, "Shopify token");
+    addSecret(text, spans, /\bdop_v1_[A-Za-z0-9]{12,}\b/g, "DigitalOcean token");
+    addSecret(text, spans, /\b(?:secret_|ntn_)[A-Za-z0-9]{12,}\b/g, "Notion token");
+    addSecret(text, spans, /\blin_api_[A-Za-z0-9]{12,}\b/g, "Linear token");
+    addSecret(text, spans, /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "JSON web token");
+    addSecret(text, spans, /DefaultEndpointsProtocol=https;AccountName=[^;]+;AccountKey=[A-Za-z0-9+/=]{10,}/g, "Azure storage connection");
+
+    cueSecret(text, spans, /aws[_-]?secret|secret[_-]?access[_-]?key/gi, /([A-Za-z0-9/+]{40})/, "AWS secret");
+    cueSecret(text, spans, /twilio|auth[_-]?token/gi, /\b([a-f0-9]{32})\b/, "Twilio auth token");
+    cueSecret(text, spans, /supabase|firebase/gi, /([A-Za-z0-9_-]{20,})/, "Supabase or Firebase key");
+    cueSecret(text, spans, /heroku|cloudflare|datadog/gi, /([A-Za-z0-9_-]{16,})/, "Hosted service key");
+    cueSecret(text, spans, /client_email/gi, /([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/, "GCP service account email");
+
+    addSecret(text, spans, /\bBearer\s+[A-Za-z0-9._~+/-]{12,}/gi, "Bearer token");
+    addSecret(text, spans, /\bBasic\s+[A-Za-z0-9+/=]{12,}/g, "Basic auth");
+    addSecret(text, spans, /\b[a-z][a-z0-9+.-]*:\/\/[^/\s:@]{1,40}:[^/\s@]{4,}@/gi, "Password in URL");
+
+    var assign = /["']?(?:api[_-]?key|secret|token|password|apiKey)["']?\s*[:=]\s*["']?([^\s"'`,;]{6,})/gi;
+    assign.lastIndex = 0;
+    var am;
+    while ((am = assign.exec(text))) {
+      if (!am[1] || /^(true|false|null|none|changeme)$/i.test(am[1])) continue;
+      var local = am[0].lastIndexOf(am[1]);
+      pushMatch(spans, am.index + local, am.index + local + am[1].length, "SECRET", "Secret assignment");
+    }
+
+    var entropyCue = /(?:key|token|secret|password)\s*[:=]\s*["']?([A-Za-z0-9+/=_-]{20,})/gi;
+    entropyCue.lastIndex = 0;
+    var em;
+    while ((em = entropyCue.exec(text))) {
+      if (!entropyOk(em[1])) continue;
+      var at = em[0].lastIndexOf(em[1]);
+      pushMatch(spans, em.index + at, em.index + at + em[1].length, "SECRET", "High entropy secret");
     }
   }
 
@@ -148,6 +307,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     cardSpans(text, spans);
     collectRegex(text, /\b\d{8,12}\b/g, "ACCOUNT_NUMBER", spans, false);
     nameSpans(text, spans);
+    secretSpans(text, spans);
     return mergeSpans(spans);
   }
 
@@ -178,18 +338,22 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return kept;
   }
 
-  function remember(memory, label, value, entityType) {
+  function remember(memory, label, value, entityType, provider) {
     var key = label + "\n" + value;
     if (!memory.types) memory.types = {};
+    if (!memory.providers) memory.providers = {};
     if (memory.byValue[key]) {
-      if (entityType) memory.types[memory.byValue[key]] = entityType;
-      return memory.byValue[key];
+      var existing = memory.byValue[key];
+      if (entityType) memory.types[existing] = entityType;
+      if (provider) memory.providers[existing] = provider;
+      return existing;
     }
     memory.counters[label] = (memory.counters[label] || 0) + 1;
     var token = "[" + label + "_" + memory.counters[label] + "]";
     memory.byValue[key] = token;
     memory.map[token] = value;
     memory.types[token] = entityType || "ID";
+    if (provider) memory.providers[token] = provider;
     return token;
   }
 
@@ -204,7 +368,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       if (sp.start < 0 || sp.end > text.length || sp.start >= sp.end) continue;
       var value = text.slice(sp.start, sp.end);
       var label = sp.label || LABELS[sp.entity_type] || "ID";
-      var token = remember(memory, label, value, sp.entity_type || "ID");
+      var token = remember(memory, label, value, sp.entity_type || "ID", sp.provider);
       redacted = redacted.slice(0, sp.start) + token + redacted.slice(sp.end);
       var type = sp.entity_type || "ID";
       counts[type] = (counts[type] || 0) + 1;
@@ -228,7 +392,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       if (redacted.indexOf(item.temp) < 0) return { ok: false };
       var value = original.slice(item.start, item.end);
       var label = item.label || LABELS[item.entity_type] || "ID";
-      var token = remember(memory, label, value, item.entity_type || "ID");
+      var token = remember(memory, label, value, item.entity_type || "ID", item.provider);
       redacted = redacted.split(item.temp).join(token);
       var type = item.entity_type || "ID";
       counts[type] = (counts[type] || 0) + 1;
@@ -238,11 +402,35 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return { ok: true, redacted: redacted, counts: counts, added: added, map: memory.map };
   }
 
+  var PLACE = /\[([A-Za-z][A-Za-z0-9]*)_(\d+)\]|\b([A-Za-z][A-Za-z0-9]*)_(\d+)\b/g;
+
+  function canonicalToken(label, num) {
+    return "[" + String(label || "").toUpperCase() + "_" + num + "]";
+  }
+
+  function placeholderHits(text) {
+    var hits = [];
+    if (!text) return hits;
+    var re = /\[([A-Za-z][A-Za-z0-9]*)_(\d+)\]|\b([A-Za-z][A-Za-z0-9]*)_(\d+)\b/g;
+    var match;
+    while ((match = re.exec(text))) {
+      hits.push({
+        start: match.index,
+        end: match.index + match[0].length,
+        token: canonicalToken(match[1] || match[3], match[2] || match[4]),
+        raw: match[0]
+      });
+      if (match[0].length === 0) re.lastIndex += 1;
+    }
+    return hits;
+  }
+
   function unmask(text, map) {
     if (!text) return "";
     if (!map) return text;
-    return String(text).replace(TOKEN_RE, function (token) {
-      return Object.prototype.hasOwnProperty.call(map, token) ? map[token] : token;
+    return String(text).replace(PLACE, function (raw, a, b, c, d) {
+      var token = canonicalToken(a || c, b || d);
+      return Object.prototype.hasOwnProperty.call(map, token) ? map[token] : raw;
     });
   }
 
@@ -397,6 +585,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     applySpans: applySpans,
     stabilize: stabilize,
     unmask: unmask,
+    placeholderHits: placeholderHits,
     rewritePayload: rewritePayload
   };
 });

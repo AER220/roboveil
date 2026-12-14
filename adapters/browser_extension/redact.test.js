@@ -39,6 +39,15 @@ test("unknown placeholders are left alone", () => {
   assert.equal(rv.unmask("Hello [NAME_9]", { "[NAME_1]": "Jane Doe" }), "Hello [NAME_9]");
 });
 
+test("unmask accepts the forms a model may write", () => {
+  const map = { "[NAME_1]": "Jane Doe" };
+  assert.equal(rv.unmask("Hi [NAME_1]", map), "Hi Jane Doe");
+  assert.equal(rv.unmask("Hi [name_1]", map), "Hi Jane Doe");
+  assert.equal(rv.unmask("Hi NAME_1", map), "Hi Jane Doe");
+  assert.equal(rv.unmask("Hi **[NAME_1]**", map), "Hi **Jane Doe**");
+  assert.equal(rv.unmask("Hi [NAME_9]", map), "Hi [NAME_9]");
+});
+
 test("core markers become stable tokens", () => {
   const memory = rv.emptyMemory();
   const original = "My name is Jane Doe";

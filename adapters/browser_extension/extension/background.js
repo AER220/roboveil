@@ -23,6 +23,7 @@ var ready = (async function () {
   if (saved.counters) memory.counters = saved.counters;
   if (saved.map) memory.map = saved.map;
   if (saved.types) memory.types = saved.types;
+  if (saved.providers) memory.providers = saved.providers;
   if (typeof saved.sessionCount === "number") sessionCount = saved.sessionCount;
   if (Array.isArray(saved.sends)) sends = saved.sends.slice(-12);
 })();
@@ -75,6 +76,7 @@ async function persist() {
     counters: memory.counters,
     map: memory.map,
     types: memory.types,
+    providers: memory.providers || {},
     sessionCount: sessionCount,
     sends: sends.slice(-12)
   });
@@ -100,7 +102,8 @@ function itemsIn(original, redacted) {
     items.push({
       placeholder: token,
       entityType: (memory.types && memory.types[token]) || "ID",
-      value: value
+      value: value,
+      provider: (memory.providers && memory.providers[token]) || ""
     });
   });
   items.sort(function (a, b) { return original.indexOf(a.value) - original.indexOf(b.value); });

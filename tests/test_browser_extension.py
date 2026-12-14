@@ -60,8 +60,11 @@ def test_placeholder_markers_hide_the_sample():
 
 def test_js_labels_match_the_core():
     text = (UNPACKED / "redact.js").read_text()
+    # Built-in chips use a shorter label for a few core types. The entity key stays.
+    specific = {"US_SSN": "SSN", "CREDIT_CARD": "CARD", "ACCOUNT_NUMBER": "BANK"}
     for entity, label in ENTITY_LABELS.items():
-        assert f'{entity}: "{label}"' in text
+        expected = specific.get(entity, label)
+        assert f'{entity}: "{expected}"' in text or f'{entity}: "{label}"' in text
 
 
 def test_bridge_redact_event_and_receipt_keep_raw_values_out(bridge):
@@ -206,7 +209,7 @@ def test_js_redact_and_unmask():
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed")
-    for name in ("redact.test.js", "composer.test.js"):
+    for name in ("redact.test.js", "composer.test.js", "secrets.test.js"):
         proc = subprocess.run(
             [node, "--test", str(EXT / name)],
             cwd=EXT,

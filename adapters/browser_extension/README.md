@@ -34,7 +34,9 @@ From a git checkout, that folder is `adapters/browser_extension/extension`. Do n
 
 A temporary add-on is removed when Firefox closes. A store listing is what makes it stay installed.
 
-Redaction runs when you send, not while you type. On one dev machine the built-in detector took about 0.01 ms for the sample sentence. The demo page timed a full send, including the extension message, at 1 ms. Each release zip is about 55 KB.
+Redaction runs when you send, not while you type. On one dev machine the built-in detector took about 0.01 ms for a short sentence. Each release zip is about 55 KB. Standalone mode catches common names, emails, phones, addresses, and common key formats (OpenAI, cloud tokens, private keys, and `.env` assignments). It does not catch every possible secret. If a chip is red, treat it as a real key and rotate it.
+
+Swap on screen puts the real value back in the chat, including streamed replies, as long as the placeholder is one this browser stored. Forms such as `[NAME_1]`, `NAME_1`, `[name_1]`, and `**[NAME_1]**` are recognized. Swap off leaves a colored chip. Click a chip to flip that one value. Flip all is in the panel. Those values stay in this browser session and are not sent anywhere by the chip. The text box you type in is not rewritten by the swap. Only the send path redacts what leaves.
 
 ## What you should see
 

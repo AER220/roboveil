@@ -48,6 +48,8 @@
     ".phone { background: #fef3c7; color: #92400e; }",
     ".address { background: #d1fae5; color: #065f46; }",
     ".id { background: #ffe4e6; color: #9f1239; }",
+    ".risk { background: #9f1239; color: #fff; }",
+    ".warn { margin: 6px 0 0; color: #9f1239; font-size: 12px; font-weight: 700; }",
     ".local { display: none; }",
     ".local.show { display: block; }",
     "button.link, button.tiny {",
@@ -74,6 +76,7 @@
   ].join("\n");
 
   function chipClass(type) {
+    if (type === "SECRET" || type === "US_SSN" || type === "ITIN" || type === "CREDIT_CARD" || type === "CVV" || type === "ROUTING" || type === "IBAN" || type === "ACCOUNT_NUMBER") return "risk";
     if (type === "PERSON") return "namechip";
     if (type === "EMAIL_ADDRESS") return "email";
     if (type === "PHONE_NUMBER") return "phone";
@@ -143,12 +146,17 @@
     swapRow.appendChild(el("span", "", "Swap on screen"));
     var swapInput = el("input");
     swapInput.type = "checkbox";
+    swapInput.id = "rv-swap";
     swapInput.checked = true;
     swapRow.appendChild(swapInput);
     var list = el("div", "sends");
     var tools = el("div", "row");
     var clear = el("button", "link", "Clear now");
     clear.type = "button";
+    var flip = el("button", "link", "Flip all");
+    flip.type = "button";
+    flip.id = "rv-flip";
+    tools.appendChild(flip);
     tools.appendChild(clear);
     card.appendChild(title);
     card.appendChild(sub);
@@ -198,7 +206,7 @@
         (send.items || []).forEach(function (item) {
           var chip = el("div", "chip " + chipClass(item.entityType));
           chip.appendChild(el("b", "", item.placeholder || ""));
-          chip.appendChild(document.createTextNode(" " + (item.entityType || "ID") + " "));
+          chip.appendChild(document.createTextNode(" " + (item.provider || item.entityType || "ID") + " "));
           chip.appendChild(document.createTextNode(item.value || ""));
           local.appendChild(chip);
         });
@@ -211,6 +219,9 @@
           anyway.type = "button";
           anyway.addEventListener("click", function () { handlers.onSendAnyway(); });
           block.appendChild(anyway);
+        }
+        if ((send.items || []).some(function (item) { return item.entityType === "SECRET"; })) {
+          block.appendChild(el("p", "warn", "This looks like a real key. Consider rotating it."));
         }
         list.appendChild(block);
       });
@@ -231,6 +242,9 @@
     });
     clear.addEventListener("click", function () {
       if (handlers && handlers.onClear) handlers.onClear();
+    });
+    flip.addEventListener("click", function () {
+      if (handlers && handlers.onFlipAll) handlers.onFlipAll();
     });
 
     function render(next) {

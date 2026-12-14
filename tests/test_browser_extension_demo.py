@@ -84,6 +84,33 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
             assert "[EMAIL_1]" in wire
             assert "built-in" in page.inner_text("#roboveil-badge").lower() or "core" in page.inner_text("#roboveil-badge").lower()
             page.screenshot(path=str(SHOTS / "screenshot_demo_after_redaction.png"))
+            page.locator("#roboveil-badge").click()
+            page.locator("#rv-swap").click()
+            page.wait_for_selector("#screen button.rv-chip", timeout=8000)
+            chip = page.locator("#screen button.rv-chip").first
+            assert "[NAME_1]" in chip.inner_text()
+            chip.click()
+            page.wait_for_function(
+                """() => {
+                  const el = document.querySelector('#screen button.rv-chip');
+                  return el && el.textContent.indexOf('Jane Doe') >= 0;
+                }"""
+            )
+            page.screenshot(path=str(SHOTS / "screenshot_chip_flipped.png"))
+            chip.click()
+            page.wait_for_function(
+                """() => {
+                  const el = document.querySelector('#screen button.rv-chip');
+                  return el && el.textContent.indexOf('[NAME_1]') >= 0;
+                }"""
+            )
+            page.locator("#rv-flip").click()
+            page.wait_for_function(
+                """() => {
+                  const el = document.querySelector('#screen button.rv-chip');
+                  return el && el.textContent.indexOf('Jane Doe') >= 0;
+                }"""
+            )
 
             ext_id = _extension_id(context)
             popup = context.new_page()

@@ -107,36 +107,98 @@
     }
   });
 
-  function unmaskTree(root) {
-    if (!swap || !root || !lastMap) return;
+  function chipColor(token) {
+    var label = String(token || "").replace(/[\[\]]/g, "").split("_")[0];
+    if (label === "NAME") return ["#1e3a8a", "#dbeafe"];
+    if (label === "EMAIL") return ["#5b21b6", "#ede9fe"];
+    if (label === "PHONE") return ["#92400e", "#fef3c7"];
+    if (label === "ADDRESS" || label === "PLACE") return ["#065f46", "#d1fae5"];
+    if (label === "SECRET" || label === "SSN" || label === "CARD" || label === "CVV") return ["#ffffff", "#9f1239"];
+    return ["#9f1239", "#ffe4e6"];
+  }
+
+  function skipNode(node) {
+    var parent = node.parentElement;
+    if (!parent) return true;
+    if (parent.closest("[data-roboveil-keep], textarea, input, [contenteditable='true'], #prompt-textarea, #prompt, #roboveil-root, button.rv-chip")) return true;
+    return false;
+  }
+
+  function paintNode(textNode) {
+    if (!textNode || textNode.nodeType !== 3 || skipNode(textNode)) return;
+    var hits = RoboVeilRedact.placeholderHits(textNode.nodeValue);
+    var known = hits.filter(function (hit) { return Object.prototype.hasOwnProperty.call(lastMap, hit.token); });
+    if (!known.length) return;
+    var text = textNode.nodeValue;
+    var frag = document.createDocumentFragment();
+    var cursor = 0;
+    known.forEach(function (hit) {
+      if (hit.start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, hit.start)));
+      if (swap) {
+        frag.appendChild(document.createTextNode(lastMap[hit.token]));
+      } else {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "rv-chip";
+        btn._rvToken = hit.token;
+        btn._rvValue = lastMap[hit.token];
+        btn._rvShown = false;
+        btn.textContent = hit.token;
+        var colors = chipColor(hit.token);
+        btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";";
+        btn.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          btn._rvShown = !btn._rvShown;
+          btn.textContent = btn._rvShown ? btn._rvValue : btn._rvToken;
+        });
+        frag.appendChild(btn);
+      }
+      cursor = hit.end;
+    });
+    if (cursor < text.length) frag.appendChild(document.createTextNode(text.slice(cursor)));
+    if (textNode.parentNode) textNode.parentNode.replaceChild(frag, textNode);
+  }
+
+  function decorateRoot(root) {
+    if (!root || !lastMap) return;
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    var node;
     var pending = [];
+    var node;
     while ((node = walker.nextNode())) {
-      if (!node.nodeValue || !TOKEN.test(node.nodeValue)) continue;
-      var parent = node.parentElement;
-      if (!parent) continue;
-      if (parent.closest("[data-roboveil-keep], textarea, input, [contenteditable='true'], #prompt-textarea, #roboveil-root")) continue;
-      pending.push(node);
+      if (node.nodeValue && RoboVeilRedact.placeholderHits(node.nodeValue).length) pending.push(node);
     }
-    pending.forEach(function (textNode) {
-      var next = RoboVeilRedact.unmask(textNode.nodeValue, lastMap);
-      if (next !== textNode.nodeValue) textNode.nodeValue = next;
+    pending.forEach(paintNode);
+  }
+
+  function flipAll(show) {
+    document.querySelectorAll("button.rv-chip").forEach(function (btn) {
+      var next = show == null ? !btn._rvShown : Boolean(show);
+      btn._rvShown = next;
+      btn.textContent = next ? btn._rvValue : btn._rvToken;
     });
   }
 
-  if (CHAT || HARNESS || MAIL) {
+  if (CHAT || HARNESS || MAIL || DEMO) {
     var scheduled = false;
+    var painting = false;
     var observer = new MutationObserver(function () {
-      if (!swap || scheduled) return;
+      if (painting || scheduled) return;
       scheduled = true;
       requestAnimationFrame(function () {
         scheduled = false;
-        unmaskTree(document.body);
+        painting = true;
+        try {
+          var root = document.querySelector("main") || document.querySelector("[role='main']") || document.getElementById("screen") || document.body;
+          decorateRoot(root);
+          if (DEMO) decorateRoot(document.getElementById("screen"));
+        } finally {
+          painting = false;
+        }
       });
     });
     onReady(function () {
-      var root = DEMO ? document.getElementById("screen") : (document.querySelector("main") || document.querySelector("[role='main']"));
+      var root = document.querySelector("main") || document.querySelector("[role='main']") || document.body;
       if (root) observer.observe(root, { subtree: true, childList: true, characterData: true });
     });
   }
@@ -330,6 +392,9 @@
       },
       onClear: function () {
         RoboVeilApi.sendMessage({ type: "clearKept" }).then(refresh);
+      },
+      onFlipAll: function () {
+        flipAll(null);
       },
       onSendAnyway: function () {
         window.postMessage({ source: "roboveil-content", kind: "send-anyway" }, "*");
