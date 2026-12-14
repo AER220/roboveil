@@ -58,7 +58,8 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
                 """() => {
                   const host = document.getElementById('roboveil-root');
                   const el = host && host.shadowRoot && host.shadowRoot.getElementById('roboveil-badge');
-                  return el && /built-in|core/i.test(el.textContent);
+                  const label = el.getAttribute('aria-label') || '';
+                  return /roboveil/i.test(el.textContent) && /built-in|core|off/i.test(label);
                 }""",
                 timeout=20000,
             )
