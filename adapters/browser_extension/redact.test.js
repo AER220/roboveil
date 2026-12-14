@@ -63,7 +63,7 @@ test("core markers become stable tokens", () => {
 });
 
 test("card and ssn fallback", () => {
-  const text = "ssn 000-12-3456 card 4111-1111-1111-1111";
+  const text = "ssn 123-45-6789 card 4111-1111-1111-1111";
   const spans = rv.fallbackSpans(text);
   const types = new Set(spans.map((span) => span.entity_type));
   assert.ok(types.has("US_SSN"));

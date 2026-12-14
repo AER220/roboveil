@@ -209,7 +209,7 @@ def test_js_redact_and_unmask():
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed")
-    for name in ("redact.test.js", "composer.test.js", "secrets.test.js", "names.test.js"):
+    for name in ("redact.test.js", "composer.test.js", "secrets.test.js", "names.test.js", "ids.test.js"):
         proc = subprocess.run(
             [node, "--test", str(EXT / name)],
             cwd=EXT,

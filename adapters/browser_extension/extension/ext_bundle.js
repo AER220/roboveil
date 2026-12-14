@@ -474,18 +474,148 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     }
   }
 
+  function ssnOk(digits) {
+    if (!/^\d{9}$/.test(digits)) return false;
+    var area = digits.slice(0, 3);
+    var group = digits.slice(3, 5);
+    var serial = digits.slice(5);
+    if (area === "000" || area === "666" || area.charAt(0) === "9") return false;
+    if (group === "00" || serial === "0000") return false;
+    return true;
+  }
+
+  function ssnSpans(text, spans) {
+    var dashed = /\b(\d{3})[ -](\d{2})[ -](\d{4})\b/g;
+    var match;
+    while ((match = dashed.exec(text))) {
+      if (ssnOk(match[1] + match[2] + match[3])) pushMatch(spans, match.index, match.index + match[0].length, "US_SSN");
+    }
+    var cue = /(?:ssn|social\s+security(?:\s+number)?)\s*(?:is|:|#)?\s*(\d{9})\b/gi;
+    while ((match = cue.exec(text))) {
+      if (!ssnOk(match[1])) continue;
+      var local = match[0].lastIndexOf(match[1]);
+      pushMatch(spans, match.index + local, match.index + local + match[1].length, "US_SSN");
+    }
+    var itin = /\b9\d{2}[ -]?(?:5\d|6[0-5]|7\d|8[0-8]|9[0-2]|9[4-9])[ -]?\d{4}\b/g;
+    while ((match = itin.exec(text))) {
+      var digits = match[0].replace(/\D/g, "");
+      if (digits.length === 9) pushMatch(spans, match.index, match.index + match[0].length, "ITIN");
+    }
+  }
+
+  var CALLING = "1,7,20,27,30,31,32,33,34,39,41,43,44,45,46,47,48,49,51,52,53,54,55,56,57,58,60,61,62,63,64,65,66,81,82,84,86,90,91,92,94,212,213,216,221,225,233,234,237,251,254,255,256,260,263,351,353,358".split(",");
+  var CALLING_SET = null;
+  function callingSet() {
+    if (CALLING_SET) return CALLING_SET;
+    CALLING_SET = Object.create(null);
+    CALLING.forEach(function (code) { CALLING_SET[code] = 1; });
+    return CALLING_SET;
+  }
+
+  function validCalling(digits) {
+    var set = callingSet();
+    for (var len = Math.min(3, digits.length - 6); len >= 1; len--) {
+      if (set[digits.slice(0, len)] && digits.length >= 8 && digits.length <= 15) return true;
+    }
+    return false;
+  }
+
+  function phoneSpans(text, spans) {
+    var re = /[+()]?[0-9][0-9\s().+\-]{6,22}[0-9](?:\s*(?:ext\.?|x)\s*\d{1,6})?/g;
+    var match;
+    while ((match = re.exec(text))) {
+      var raw = match[0];
+      var body = raw.replace(/\s*(?:ext\.?|x)\s*\d{1,6}$/i, "");
+      var digits = body.replace(/\D/g, "");
+      if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(body)) continue;
+      var intl = body.charAt(0) === "+" || body.slice(0, 2) === "00";
+      if (intl) {
+        if (body.slice(0, 2) === "00") digits = digits.slice(2);
+        if (!validCalling(digits)) continue;
+      } else if (digits.length === 11 && digits.charAt(0) === "1") {
+        if (!validCalling(digits)) continue;
+      } else if (digits.length === 10 && digits.charAt(0) >= "2" && /[\s.\-()]/.test(raw)) {
+        /* NANP with separators, such as (315) 555-0100 */
+      } else continue;
+      if (/^\d{4}$/.test(digits) || /^\d{5}(-\d{4})?$/.test(digits)) continue;
+      pushMatch(spans, match.index, match.index + raw.length, "PHONE_NUMBER");
+    }
+  }
+
+  function abaOk(digits) {
+    if (!/^\d{9}$/.test(digits)) return false;
+    var n = digits.split("").map(function (c) { return c.charCodeAt(0) - 48; });
+    var sum = 3 * (n[0] + n[3] + n[6]) + 7 * (n[1] + n[4] + n[7]) + (n[2] + n[5] + n[8]);
+    return sum % 10 === 0;
+  }
+
+  function ibanOk(raw) {
+    var compact = raw.replace(/\s+/g, "").toUpperCase();
+    if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(compact)) return false;
+    var moved = compact.slice(4) + compact.slice(0, 4);
+    var acc = 0;
+    for (var i = 0; i < moved.length; i++) {
+      var c = moved.charCodeAt(i);
+      var chunk = c >= 65 ? String(c - 55) : moved.charAt(i);
+      for (var j = 0; j < chunk.length; j++) acc = (acc * 10 + (chunk.charCodeAt(j) - 48)) % 97;
+    }
+    return acc === 1;
+  }
+
+  function idSpans(text, spans) {
+    var match;
+    var cue = function (labelRe, valueRe, type, check) {
+      labelRe.lastIndex = 0;
+      var hit;
+      while ((hit = labelRe.exec(text))) {
+        var slice = text.slice(hit.index, Math.min(text.length, hit.index + 80));
+        valueRe.lastIndex = 0;
+        var found = valueRe.exec(slice);
+        if (!found) continue;
+        var piece = found[1] || found[0];
+        if (check && !check(piece.replace(/\s+/g, ""))) continue;
+        var at = slice.lastIndexOf(piece);
+        pushMatch(spans, hit.index + at, hit.index + at + piece.length, type);
+      }
+    };
+    cue(/routing|aba/gi, /(\d{9})/, "ROUTING", abaOk);
+    cue(/passport/gi, /\b([A-Z0-9]{6,9})\b/, "PASSPORT");
+    cue(/driver'?s?\s+licen[sc]e|dl\s*#/gi, /\b([A-Z0-9]{6,12})\b/, "DRIVERS_LICENSE");
+    cue(/\b(?:dob|date\s+of\s+birth|born)\b/gi, /(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{4}-\d{2}-\d{2})/, "DATE_OF_BIRTH");
+    cue(/\b(?:mrn|medical\s+record|member\s+id|insurance)\b/gi, /\b([A-Z0-9]{6,14})\b/, "MEDICAL_ID");
+    cue(/\b(?:employee|badge)\s*(?:id|#)?/gi, /\b([A-Z0-9]{4,12})\b/, "EMPLOYEE_ID");
+    cue(/\b(?:ein|tax\s+id)\b/gi, /\b(\d{2}-?\d{7})\b/, "EIN");
+    cue(/\b(?:salary|wage|pay|offer|bonus|compensation)\b/gi, /(\$?\d{2,3}(?:,\d{3})+(?:\.\d{2})?|\$\d{4,7})/, "SALARY");
+    cue(/\b(?:invoice|p\.?o\.?|purchase\s+order|contract|case|ticket)\s*(?:#|number|no\.?)?/gi, /\b([A-Z0-9][A-Z0-9-]{3,14})\b/, "REFERENCE");
+    cue(/\b(?:vin|vehicle)\b/gi, /\b([A-HJ-NPR-Z0-9]{17})\b/, "VIN");
+    cue(/\b(?:license\s+plate|plate)\b/gi, /\b([A-Z0-9]{2,8})\b/, "PLATE");
+    cue(/\b(?:account|customer)\s*(?:#|number|no\.?)?/gi, /\b([A-Z0-9]{6,16})\b/, "ACCOUNT_NUMBER");
+    var iban = /\b([A-Z]{2}\d{2}(?:\s*[A-Z0-9]{2,4}){3,8})\b/g;
+    while ((match = iban.exec(text))) {
+      if (ibanOk(match[0])) pushMatch(spans, match.index, match.index + match[0].length, "IBAN");
+    }
+    var ip = /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g;
+    while ((match = ip.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "IP_ADDRESS");
+    var gps = /\b-?\d{1,3}\.\d{3,},\s*-?\d{1,3}\.\d{3,}\b/g;
+    while ((match = gps.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "GPS");
+    var url = /\b(?:https?:\/\/)?(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9-]+\.)+(?:local|internal|corp))(?::\d+)?(?:\/[^\s]*)?/gi;
+    while ((match = url.exec(text))) {
+      var host = match[0];
+      if (/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host) || /localhost|\.local|\.internal|\.corp/i.test(host)) {
+        pushMatch(spans, match.index, match.index + match[0].length, "PRIVATE_URL");
+      }
+    }
+    addSecret(text, spans, /\b(?:postgres|mongodb|mysql):\/\/[^\s]+/gi, "Database URL");
+    cue(/cvv|cvc|security\s+code/gi, /\b(\d{3,4})\b/, "CVV");
+  }
+
   function fallbackSpans(text) {
     text = text || "";
     var spans = [];
     collectRegex(text, /\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/g, "EMAIL_ADDRESS", spans, false);
-    collectRegex(text, /\b\d{3}-\d{2}-\d{4}\b/g, "US_SSN", spans, false);
-    collectRegex(
-      text,
-      /(?<![\w(])(?:\+?1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]?\d{3}[-.\s]?\d{4}\b/g,
-      "PHONE_NUMBER",
-      spans,
-      false
-    );
+    ssnSpans(text, spans);
+    phoneSpans(text, spans);
+    idSpans(text, spans);
     collectRegex(
       text,
       /\b\d{1,6}\s+(?:[A-Za-z][A-Za-z'.]*\s+){1,3}(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|court|ct|place|pl)\b/gi,
