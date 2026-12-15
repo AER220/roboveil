@@ -78,10 +78,10 @@
         RoboVeilComposer.writeComposer(composer, redacted);
         var readback = RoboVeilComposer.readComposer(composer);
         var stuck = RoboVeilComposer.norm(readback) !== RoboVeilComposer.norm(redacted);
-        if (!stuck || Date.now() - started > 300) {
+        if (!stuck || Date.now() - started > 800) {
           return ask("confirm", { readback: readback, redacted: redacted });
         }
-        return new Promise(function (resolve) { setTimeout(resolve, 50); }).then(settle);
+        return new Promise(function (resolve) { setTimeout(resolve, 40); }).then(settle);
       }
       return settle();
     }).then(function (decision) {

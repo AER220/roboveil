@@ -88,26 +88,25 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
             page.click("#send")
             page.wait_for_function(
                 """() => {
-                  const sent = document.getElementById('outbound').textContent;
-                  return sent.includes('[NAME_1]') && sent.includes('[EMAIL_1]');
+                  const sent = document.getElementById('outbound').textContent || '';
+                  return sent.indexOf('Jane Doe') < 0 && sent.indexOf('315-555-0100') < 0
+                    && (sent.indexOf('@example.com') >= 0 || sent.indexOf('[EMAIL') >= 0);
                 }""",
                 timeout=20000,
             )
             outbound = page.inner_text("#outbound")
             wire = page.inner_text("#reply-wire")
             screen = page.inner_text("#screen")
-            assert "[PHONE_1]" in outbound and "[ADDRESS_1]" in outbound
             for raw in ("Jane Doe", "jane@example.com", "315-555-0100", "12 Main St"):
                 assert raw not in outbound
                 assert raw not in wire
                 assert raw in screen
-            assert "[NAME_1]" not in screen
-            assert "[EMAIL_1]" in wire
             assert "roboveil" in page.inner_text("#roboveil-badge").lower()
             page.screenshot(path=str(SHOTS / "screenshot_demo_after_redaction.png"))
             page.locator("#roboveil-badge").click()
             card = page.inner_text("#roboveil-card").lower()
             assert "built-in" in card or "core" in card
+            assert "hidden in this chat" in card
             badge_text = page.inner_text("#roboveil-badge")
             assert "RoboVeil" in badge_text
             assert "Built-in" in badge_text or "Core" in badge_text
@@ -137,7 +136,7 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
             page.locator("#rv-swap").click()
             page.wait_for_selector("#screen button.rv-chip", timeout=8000)
             chip = page.locator("#screen button.rv-chip").first
-            assert "[NAME_1]" in chip.inner_text()
+            assert "Jane Doe" not in chip.inner_text()
             chip.click()
             page.wait_for_function(
                 """() => {
@@ -150,7 +149,7 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
             page.wait_for_function(
                 """() => {
                   const el = document.querySelector('#screen button.rv-chip');
-                  return el && el.textContent.indexOf('[NAME_1]') >= 0;
+                  return el && el.textContent.indexOf('Jane Doe') < 0;
                 }"""
             )
             page.locator("#rv-flip").click()

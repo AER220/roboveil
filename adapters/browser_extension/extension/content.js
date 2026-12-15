@@ -16,6 +16,7 @@
   var shieldOn = true;
   var lastMap = {};
   var lastJob = null;
+  var lastOriginal = "";
   var widget = null;
   var TOKEN = /\[[A-Z][A-Z0-9]*_\d+\]/;
 
@@ -30,27 +31,37 @@
     });
   }
 
+  function chatKey() {
+    return location.hostname + location.pathname;
+  }
+
   function refresh() {
-    RoboVeilApi.sendMessage({ type: "status" }).then(function (status) {
+    RoboVeilApi.sendMessage({ type: "status", chat: chatKey() }).then(function (status) {
       if (!status) return;
       swap = status.swap !== false;
       lastMap = {};
       if (status.positions && status.positions[location.host]) status.place = status.positions[location.host];
       shieldOn = status.enabled !== false;
+      if (status.screenMap) lastMap = status.screenMap;
       if (widget) widget.render(status);
       scheduleShields(shieldOn);
+      redrawScreen();
     });
-    RoboVeilApi.sendMessage({ type: "getMap" }).then(function (res) {
-      if (res && res.map) lastMap = res.map;
+    RoboVeilApi.sendMessage({ type: "getMap", chat: chatKey() }).then(function (res) {
+      if (res && res.map) {
+        lastMap = res.map;
+        redrawScreen();
+      }
     });
   }
 
-  function record(job, confirmed) {
+  function record(job, confirmed, reason) {
     var record = {
       confirmed: confirmed,
       blocked: !confirmed,
       outgoing: confirmed ? job.redacted : "",
-      items: job.items || []
+      items: job.items || [],
+      reason: reason || ""
     };
     return RoboVeilApi.sendMessage({ type: "recordKept", record: record }).then(refresh);
   }
@@ -64,14 +75,14 @@
       window.postMessage(msg, "*");
     }
     if (data.kind === "protect") {
-      RoboVeilApi.sendMessage({ type: "redact", texts: [data.text || ""], host: location.host }).then(function (res) {
+      RoboVeilApi.sendMessage({ type: "redact", texts: [data.text || ""], host: location.host, chat: chatKey() }).then(function (res) {
         if (!res || !res.ok) {
           window.postMessage({ source: "roboveil-content", id: data.id, ok: false, error: "redact failed" }, "*");
           return;
         }
         var result = (res.results && res.results[0]) || { redacted: data.text || "", items: [], added: 0 };
         lastJob = { original: data.text || "", redacted: result.redacted, items: result.items || [] };
-        lastMap = res.map || lastMap;
+        lastMap = res.screenMap || res.map || lastMap;
         reply({
           enabled: res.enabled !== false,
           redacted: result.redacted,
@@ -93,8 +104,8 @@
         count: (job.items || []).length
       });
       var allow = decision.action === "allow" && decision.verified !== false;
-      if ((job.items || []).length) record(job, allow && decision.verified);
-      else if (!allow) record(job, false);
+      if ((job.items || []).length) record(job, allow && decision.verified, decision.reason);
+      else if (!allow) record(job, false, decision.reason);
       reply({ allow: allow });
       return;
     }
@@ -123,14 +134,66 @@
   function skipNode(node) {
     var parent = node.parentElement;
     if (!parent) return true;
-    if (parent.closest("[data-roboveil-keep], textarea, input, [contenteditable='true'], #prompt-textarea, #prompt, #roboveil-root, button.rv-chip")) return true;
+    if (parent.closest("[data-roboveil-keep], textarea, input, #prompt-textarea, #prompt, #roboveil-root, button.rv-chip")) return true;
+    var editable = parent.closest("[contenteditable='true']");
+    if (editable && !editable.closest("[data-message-author-role]")) return true;
     return false;
+  }
+
+  function escapeRe(text) {
+    return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function collectHits(text) {
+    var found = [];
+    function overlaps(start, end) {
+      return found.some(function (hit) { return start < hit.end && hit.start < end; });
+    }
+    RoboVeilRedact.placeholderHits(text).forEach(function (hit) {
+      if (!Object.prototype.hasOwnProperty.call(lastMap, hit.token)) return;
+      found.push({ start: hit.start, end: hit.end, chip: hit.token, real: lastMap[hit.token] });
+    });
+    var keys = Object.keys(lastMap).filter(function (key) {
+      return key && key.charAt(0) !== "[" && String(lastMap[key] || "").length >= 2;
+    }).sort(function (a, b) { return b.length - a.length; });
+    keys.forEach(function (key) {
+      var re = new RegExp("\\b" + escapeRe(key) + "\\b", "gi");
+      var match;
+      while ((match = re.exec(text))) {
+        if (overlaps(match.index, match.index + match[0].length)) continue;
+        found.push({
+          start: match.index,
+          end: match.index + match[0].length,
+          chip: match[0],
+          real: RoboVeilRedact.matchCase(match[0], lastMap[key])
+        });
+      }
+    });
+    if (!swap) {
+      var reals = keys.map(function (key) {
+        return { outgoing: key, real: String(lastMap[key]) };
+      }).sort(function (a, b) { return b.real.length - a.real.length; });
+      reals.forEach(function (pair) {
+        var re = new RegExp("\\b" + escapeRe(pair.real) + "\\b", "gi");
+        var match;
+        while ((match = re.exec(text))) {
+          if (overlaps(match.index, match.index + match[0].length)) continue;
+          found.push({
+            start: match.index,
+            end: match.index + match[0].length,
+            chip: RoboVeilRedact.matchCase(match[0], pair.outgoing),
+            real: match[0]
+          });
+        }
+      });
+    }
+    found.sort(function (a, b) { return a.start - b.start; });
+    return found;
   }
 
   function paintNode(textNode) {
     if (!textNode || textNode.nodeType !== 3 || skipNode(textNode)) return;
-    var hits = RoboVeilRedact.placeholderHits(textNode.nodeValue);
-    var known = hits.filter(function (hit) { return Object.prototype.hasOwnProperty.call(lastMap, hit.token); });
+    var known = collectHits(textNode.nodeValue);
     if (!known.length) return;
     var text = textNode.nodeValue;
     var frag = document.createDocumentFragment();
@@ -138,15 +201,15 @@
     known.forEach(function (hit) {
       if (hit.start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, hit.start)));
       if (swap) {
-        frag.appendChild(document.createTextNode(lastMap[hit.token]));
+        frag.appendChild(document.createTextNode(hit.real));
       } else {
         var btn = document.createElement("button");
         btn.type = "button";
         btn.className = "rv-chip";
-        btn._rvToken = hit.token;
-        btn._rvValue = lastMap[hit.token];
+        btn._rvToken = hit.chip;
+        btn._rvValue = hit.real;
         btn._rvShown = false;
-        btn.textContent = hit.token;
+        btn.textContent = hit.chip;
         var colors = chipColor(hit.token);
         btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";";
         btn.addEventListener("click", function (ev) {
@@ -169,9 +232,28 @@
     var pending = [];
     var node;
     while ((node = walker.nextNode())) {
-      if (node.nodeValue && RoboVeilRedact.placeholderHits(node.nodeValue).length) pending.push(node);
+      if (node.nodeValue && collectHits(node.nodeValue).length) pending.push(node);
     }
     pending.forEach(paintNode);
+  }
+
+  function messageRoots() {
+    var roots = [];
+    document.querySelectorAll("[data-message-author-role]").forEach(function (node) { roots.push(node); });
+    var screen = document.getElementById("screen");
+    if (screen) roots.push(screen);
+    if (!roots.length) {
+      var main = document.querySelector("main") || document.querySelector("[role='main']") || document.body;
+      if (main) roots.push(main);
+    }
+    return roots;
+  }
+
+  function redrawScreen() {
+    if (!lastMap || painting) return;
+    painting = true;
+    try { messageRoots().forEach(decorateRoot); }
+    finally { painting = false; }
   }
 
   function flipAll(show) {
@@ -192,16 +274,14 @@
         scheduled = false;
         painting = true;
         try {
-          var root = document.querySelector("main") || document.querySelector("[role='main']") || document.getElementById("screen") || document.body;
-          decorateRoot(root);
-          if (DEMO) decorateRoot(document.getElementById("screen"));
+          redrawScreen();
         } finally {
           painting = false;
         }
       });
     });
     onReady(function () {
-      var root = document.querySelector("main") || document.querySelector("[role='main']") || document.body;
+      var root = document.body || document.querySelector("main");
       if (root) observer.observe(root, { subtree: true, childList: true, characterData: true });
     });
   }
@@ -268,7 +348,7 @@
     var outbound = document.getElementById("outbound");
     var wire = document.getElementById("reply-wire");
     var screen = document.getElementById("screen");
-    RoboVeilApi.sendMessage({ type: "redact", texts: [original], host: location.host }).then(function (res) {
+    RoboVeilApi.sendMessage({ type: "redact", texts: [original], host: location.host, chat: chatKey() }).then(function (res) {
       if (!res || !res.ok) {
         if (outbound) outbound.textContent = "Redaction did not finish. Nothing was marked as sent.";
         return;
@@ -277,20 +357,24 @@
       var redacted = result.redacted;
       var items = result.items || [];
       var reply = "I can help with that. You wrote: " + redacted;
+      var screenMap = res.screenMap || res.map || {};
       if (outbound) outbound.textContent = redacted;
       if (wire) wire.textContent = reply;
       if (screen) {
         screen.textContent = "";
         var you = document.createElement("div");
         you.className = "bubble you";
+        you.setAttribute("data-message-author-role", "user");
         you.textContent = swap ? original : redacted;
         var bot = document.createElement("div");
         bot.className = "bubble bot";
-        bot.textContent = swap ? RoboVeilRedact.unmask(reply, res.map || {}) : reply;
+        bot.setAttribute("data-message-author-role", "assistant");
+        bot.textContent = swap ? RoboVeilRedact.revealText(reply, screenMap) : reply;
         screen.appendChild(you);
         screen.appendChild(bot);
       }
-      lastMap = res.map || {};
+      lastMap = screenMap;
+      lastOriginal = original;
       lastJob = { original: original, redacted: redacted, items: items };
       var momentLabel = document.querySelector("#moment span");
       if (momentLabel) momentLabel.textContent = "Verified in " + (res.ms == null ? "" : res.ms + " ms. ") + "Your data stayed here.";
@@ -306,6 +390,7 @@
       });
       record(lastJob, decision.verified);
       if (widget) widget.render(res);
+      redrawScreen();
     });
   }
 
@@ -416,12 +501,8 @@
       onSwap: function (value) {
         swap = value;
         RoboVeilApi.sendMessage({ type: "setSwap", swap: value }).then(function () {
-          if (DEMO) {
-            var box = document.getElementById("prompt");
-            if (box && document.getElementById("outbound") && document.getElementById("outbound").textContent.indexOf("[") >= 0) {
-              showDemo(box.value);
-            }
-          }
+          if (DEMO && lastOriginal) showDemo(lastOriginal);
+          else redrawScreen();
           refresh();
         });
       },
@@ -429,7 +510,16 @@
         RoboVeilApi.sendMessage({ type: "clearKept" }).then(refresh);
       },
       onFlipAll: function () {
-        flipAll(null);
+        flipAll(true);
+      },
+      onStyle: function (value) {
+        RoboVeilApi.sendMessage({ type: "setStyle", style: value }).then(function () {
+          if (DEMO && lastOriginal) showDemo(lastOriginal);
+          refresh();
+        });
+      },
+      onRemember: function (value) {
+        RoboVeilApi.sendMessage({ type: "setRemember", rememberMaps: value }).then(refresh);
       },
       onCustom: function (payload) {
         RoboVeilApi.sendMessage({

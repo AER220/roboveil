@@ -68,6 +68,16 @@
     "  border: 0; background: transparent; color: #0b4f8a; font-weight: 700; cursor: pointer; padding: 0;",
     "}",
     "button.block { margin-top: 8px; width: 100%; border: 0; border-radius: 10px; padding: 8px 10px; font-weight: 700; cursor: pointer; background: #0c1424; color: white; }",
+    "button.danger { margin-top: 8px; width: 100%; border: 0; border-radius: 10px; padding: 8px 10px; font-weight: 700; cursor: pointer; background: #9f1239; color: white; }",
+    ".mode { display: flex; gap: 6px; margin: 8px 0; }",
+    ".modebtn { flex: 1; border: 1px solid #d5dfeb; background: transparent; border-radius: 999px; padding: 6px 8px; font-weight: 700; cursor: pointer; color: inherit; }",
+    ".modebtn.on { background: #0c1424; color: white; border-color: #0c1424; }",
+    ".help, .hint { margin: 6px 0; color: #3e5166; font-size: 12px; line-height: 1.4; }",
+    ".hgroup { margin: 8px 0; }",
+    ".hgroup h3 { margin: 0 0 4px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }",
+    ".hrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }",
+    "details.recent, details.words { margin-top: 8px; }",
+    "details summary { cursor: pointer; font-weight: 700; }",
     "details.words { margin-top: 10px; font-size: 13px; }",
     "details.words summary { cursor: pointer; font-weight: 700; color: #122033; }",
     "textarea, input.term { width: 100%; margin-top: 6px; border: 1px solid #d5dfeb; border-radius: 8px; padding: 6px 8px; font: 13px/1.4 inherit; color: inherit; background: transparent; }",
@@ -77,7 +87,8 @@
     "@media (prefers-color-scheme: dark) {",
     "  .card { background: color-mix(in srgb, #0c1424 90%, transparent); color: #e7eef6; border-color: rgba(255,255,255,.12); }",
     "  .card h2 { color: #f8fafc; }",
-    "  .sub, .col h3, .empty, details.words summary { color: #d7e3f0; }",
+    "  .sub, .col h3, .empty, .help, .hint, details summary { color: #d7e3f0; }",
+    "  .modebtn.on { background: #f8fafc; color: #0c1424; }",
     "  .col { background: rgba(255,255,255,.06); }",
     "  .namechip { background: #1e3a8a; color: #dbeafe; }",
     "  .email { background: #5b21b6; color: #ede9fe; }",
@@ -152,41 +163,76 @@
 
     var head = el("div", "head");
     var title = el("h2", "", "RoboVeil");
-    var dockBtn = el("button", "link", "Dock");
+    var helpBtn = el("button", "link", "Help");
+    helpBtn.type = "button";
+    helpBtn.setAttribute("aria-label", "Explain these controls");
+    var dockBtn = el("button", "link", "Tuck away");
     dockBtn.type = "button";
     head.appendChild(title);
+    head.appendChild(helpBtn);
     head.appendChild(dockBtn);
-    var sub = el("p", "sub", "Built-in mode catches common names, addresses, and keys. The optional local app catches more.");
+    var sub = el("p", "sub", "Stand-ins are consistent fakes so the chat stays useful. Placeholders are labels like [NAME_1].");
+    var helpBox = el("div", "help");
+    helpBox.hidden = true;
+    [
+      "Protect what I send: block a message that still has personal details.",
+      "Show real values in chat: you see the real text. The model still got the stand-in or placeholder.",
+      "Stand-ins: a consistent fake so the chat stays useful.",
+      "Placeholders: labels like [NAME_1].",
+      "Remember on this computer: keep stand-ins after the browser closes. Off unless you turn it on."
+    ].forEach(function (line) { helpBox.appendChild(el("p", "hint", line)); });
     var tab = el("button", "tab", "RoboVeil");
     tab.type = "button";
     tab.hidden = true;
     tab.setAttribute("aria-label", "Show RoboVeil");
     var protect = el("label", "row");
-    protect.appendChild(el("span", "", "Protection"));
+    protect.appendChild(el("span", "", "Protect what I send"));
     var protectInput = el("input");
     protectInput.type = "checkbox";
     protectInput.checked = true;
     protect.appendChild(protectInput);
     var swapRow = el("label", "row");
-    swapRow.appendChild(el("span", "", "Swap on screen"));
+    swapRow.appendChild(el("span", "", "Show real values in chat"));
     var swapInput = el("input");
     swapInput.type = "checkbox";
     swapInput.id = "rv-swap";
     swapInput.checked = true;
     swapRow.appendChild(swapInput);
+    var modeRow = el("div", "mode");
+    var standBtn = el("button", "modebtn on", "Stand-ins");
+    standBtn.type = "button";
+    standBtn.id = "rv-standin";
+    var placeBtn = el("button", "modebtn", "Placeholders");
+    placeBtn.type = "button";
+    placeBtn.id = "rv-placeholder";
+    modeRow.appendChild(standBtn);
+    modeRow.appendChild(placeBtn);
+    var rememberRow = el("label", "row");
+    rememberRow.appendChild(el("span", "", "Remember on this computer"));
+    var rememberInput = el("input");
+    rememberInput.type = "checkbox";
+    rememberInput.id = "rv-remember";
+    rememberRow.appendChild(rememberInput);
+    var hiddenBox = el("div", "hidden");
     var list = el("div", "sends");
+    var recent = el("details", "recent");
+    recent.appendChild(el("summary", "", "Recent sends"));
+    recent.appendChild(list);
     var tools = el("div", "row");
-    var clear = el("button", "link", "Clear now");
+    var clear = el("button", "link", "Clear recent sends");
     clear.type = "button";
-    var flip = el("button", "link", "Flip all");
+    var flip = el("button", "link", "Show all real values");
     flip.type = "button";
     flip.id = "rv-flip";
     tools.appendChild(flip);
     tools.appendChild(clear);
     card.appendChild(head);
     card.appendChild(sub);
+    card.appendChild(helpBox);
     card.appendChild(protect);
     card.appendChild(swapRow);
+    card.appendChild(modeRow);
+    card.appendChild(rememberRow);
     var words = el("details", "words");
     var summary = el("summary", "", "Custom words");
     var company = el("input", "term");
@@ -204,20 +250,22 @@
     var saveWords = el("button", "block", "Save words");
     saveWords.type = "button";
     words.appendChild(summary);
+    words.appendChild(el("p", "hint", "Whole words you add are swapped too. They stay on this computer."));
     words.appendChild(company);
     words.appendChild(client);
     words.appendChild(project);
     words.appendChild(customBox);
     words.appendChild(saveWords);
-    card.appendChild(list);
+    card.appendChild(hiddenBox);
     card.appendChild(tools);
+    card.appendChild(recent);
     card.appendChild(words);
     shadow.appendChild(pill);
     shadow.appendChild(tab);
     shadow.appendChild(card);
     (parent || document.documentElement).appendChild(host);
 
-    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", count: 0, sends: [] };
+    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "standin", remember: false, help: false, confirmSend: false, count: 0, sends: [], hidden: [], revealed: {} };
     var place = { x: null, y: null, docked: false };
     var dragging = false;
 
@@ -257,7 +305,40 @@
         ? "Protection is off. Sends are not changed."
         : (state.mode === "core"
           ? "Local app is on. It catches more than built-in mode."
-          : "Built-in mode catches common names, addresses, and keys. The optional local app catches more.");
+          : "Built-in mode catches common names, addresses, and keys. Stand-ins are consistent fakes so the chat stays useful.");
+      standBtn.className = "modebtn" + (state.style === "standin" ? " on" : "");
+      placeBtn.className = "modebtn" + (state.style === "placeholder" ? " on" : "");
+      rememberInput.checked = state.remember;
+      helpBox.hidden = !state.help;
+      hiddenBox.textContent = "";
+      hiddenBox.appendChild(el("h3", "", "Hidden in this chat"));
+      if (!state.hidden.length) hiddenBox.appendChild(el("p", "empty", "Nothing hidden yet."));
+      var groups = {};
+      state.hidden.forEach(function (item) {
+        var key = item.entityType || "ID";
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(item);
+      });
+      Object.keys(groups).forEach(function (key) {
+        var group = el("div", "hgroup");
+        group.appendChild(el("h3", "", key + " · " + groups[key].length));
+        groups[key].forEach(function (item) {
+          var row = el("div", "hrow");
+          var chip = el("span", "chip " + chipClass(item.entityType), item.outgoing || item.placeholder || "");
+          var id = (item.placeholder || "") + "\n" + (item.value || "");
+          var eye = el("button", "tiny", state.revealed[id] ? (item.value || "") : "Show");
+          eye.type = "button";
+          eye.setAttribute("aria-label", "Show the real value");
+          eye.addEventListener("click", function () {
+            state.revealed[id] = !state.revealed[id];
+            paint();
+          });
+          row.appendChild(chip);
+          row.appendChild(eye);
+          group.appendChild(row);
+        });
+        hiddenBox.appendChild(group);
+      });
       list.textContent = "";
       if (!state.sends.length) {
         list.appendChild(el("p", "empty", "Nothing held back yet. Send a message and the swap shows up here."));
@@ -267,9 +348,11 @@
         var block = el("div", "send");
         var status = el("div", "status " + (send.verified ? "ok" : (send.blocked ? "bad" : "")));
         if (send.verified) status.appendChild(check());
-        var label = send.verified ? "verified" : (send.blocked ? "not verified, blocked" : "nothing held back");
+        var label = send.verified ? "Verified" : (send.blocked ? "Stopped, nothing sent" : "Nothing held back");
         if (send.blocked && send.repeat > 1) label += " · " + send.repeat + " tries";
+        status.title = send.reason || (send.blocked ? "The text box still had the original details, so nothing was sent." : "");
         status.appendChild(document.createTextNode(label));
+        if (send.blocked) block.appendChild(el("p", "hint", send.reason || "The text box still had the original details, so nothing was sent."));
         block.appendChild(status);
         var cols = el("div", "cols");
         var left = el("div", "col");
@@ -297,9 +380,17 @@
         cols.appendChild(right);
         block.appendChild(cols);
         if (!send.verified && index === 0 && handlers && handlers.onSendAnyway) {
-          var anyway = el("button", "block", "Send anyway");
+          var anyway = el("button", "danger", state.confirmSend ? "Click again to send the original" : "Send without protection");
           anyway.type = "button";
-          anyway.addEventListener("click", function () { handlers.onSendAnyway(); });
+          anyway.addEventListener("click", function () {
+            if (!state.confirmSend) {
+              state.confirmSend = true;
+              paint();
+              return;
+            }
+            state.confirmSend = false;
+            handlers.onSendAnyway();
+          });
           block.appendChild(anyway);
         }
         if ((send.items || []).some(function (item) { return item.entityType === "SECRET"; })) {
@@ -385,6 +476,25 @@
     flip.addEventListener("click", function () {
       if (handlers && handlers.onFlipAll) handlers.onFlipAll();
     });
+    helpBtn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      state.help = !state.help;
+      paint();
+    });
+    standBtn.addEventListener("click", function () {
+      state.style = "standin";
+      paint();
+      if (handlers && handlers.onStyle) handlers.onStyle("standin");
+    });
+    placeBtn.addEventListener("click", function () {
+      state.style = "placeholder";
+      paint();
+      if (handlers && handlers.onStyle) handlers.onStyle("placeholder");
+    });
+    rememberInput.addEventListener("change", function () {
+      state.remember = rememberInput.checked;
+      if (handlers && handlers.onRemember) handlers.onRemember(state.remember);
+    });
     saveWords.addEventListener("click", function () {
       if (handlers && handlers.onCustom) {
         handlers.onCustom({
@@ -400,6 +510,9 @@
       state.mode = next.mode || "builtin";
       state.count = next.sessionCount || 0;
       state.sends = next.sends || [];
+      state.style = next.style === "placeholder" ? "placeholder" : (next.style || state.style);
+      state.remember = next.rememberMaps === true;
+      state.hidden = next.hidden || state.hidden;
       if (next.place && !dragging) {
         place.x = typeof next.place.x === "number" ? next.place.x : place.x;
         place.y = typeof next.place.y === "number" ? next.place.y : place.y;

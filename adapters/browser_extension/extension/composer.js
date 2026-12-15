@@ -122,6 +122,30 @@ not touch the DOM, so the node tests can run them.
     return el.textContent || "";
   }
 
+  function selectComposer(el, doc, view) {
+    var sel = view.getSelection && view.getSelection();
+    if (!sel || !doc.createRange) return;
+    var range = doc.createRange();
+    range.selectNodeContents(el);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function editorInput(el, view, inputType, data) {
+    var ev;
+    try {
+      ev = new view.InputEvent("beforeinput", {
+        bubbles: true,
+        cancelable: true,
+        inputType: inputType,
+        data: data == null ? null : data
+      });
+    } catch (err) {
+      return false;
+    }
+    return el.dispatchEvent(ev) === false;
+  }
+
   function writeComposer(el, text) {
     if (!el) return false;
     var doc = el.ownerDocument;
@@ -138,23 +162,21 @@ not touch the DOM, so the node tests can run them.
       return norm(readComposer(el)) === norm(text);
     }
     try { el.focus(); } catch (err2) { /* ignore */ }
-    var sel = view.getSelection && view.getSelection();
-    if (sel && doc.createRange) {
-      var range = doc.createRange();
-      range.selectNodeContents(el);
-      sel.removeAllRanges();
-      sel.addRange(range);
+    selectComposer(el, doc, view);
+    if (!editorInput(el, view, "deleteContentBackward", null)) {
+      try { doc.execCommand("delete", false, null); } catch (err3) { /* ignore */ }
     }
-    var wrote = false;
-    try { wrote = doc.execCommand("insertText", false, text); } catch (err3) { wrote = false; }
+    selectComposer(el, doc, view);
+    if (!editorInput(el, view, "insertText", text)) {
+      try { doc.execCommand("insertText", false, text); } catch (err4) { /* ignore */ }
+    }
     if (norm(readComposer(el)) !== norm(text)) {
-      try {
-        doc.execCommand("selectAll", false, null);
-        doc.execCommand("delete", false, null);
-        wrote = doc.execCommand("insertText", false, text);
-      } catch (err4) { wrote = false; }
+      selectComposer(el, doc, view);
+      if (!editorInput(el, view, "insertFromPaste", text)) {
+        try { doc.execCommand("insertText", false, text); } catch (err5) { /* ignore */ }
+      }
     }
-    return wrote || norm(readComposer(el)) === norm(text);
+    return norm(readComposer(el)) === norm(text);
   }
 
   function shieldHostOk(el) {
@@ -329,7 +351,8 @@ not touch the DOM, so the node tests can run them.
       verified: verified,
       blocked: !verified,
       outgoing: verified ? outgoing : "",
-      items: items
+      items: items,
+      reason: input.reason || ""
     };
   }
 

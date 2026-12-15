@@ -672,6 +672,34 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     });
   }
 
+  function matchCase(sample, value) {
+    var next = String(value || "");
+    var src = String(sample || "");
+    if (!src) return next;
+    if (src === src.toUpperCase()) return next.toUpperCase();
+    if (src === src.toLowerCase()) return next.toLowerCase();
+    if (src.charAt(0) === src.charAt(0).toUpperCase()) {
+      return next.charAt(0).toUpperCase() + next.slice(1);
+    }
+    return next;
+  }
+
+  function revealText(text, map) {
+    var next = unmask(text, map);
+    if (!map) return next;
+    var keys = Object.keys(map).filter(function (key) {
+      return key && key.charAt(0) !== "[" && key.length >= 2;
+    }).sort(function (a, b) { return b.length - a.length; });
+    keys.forEach(function (key) {
+      var escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      var re = new RegExp("\\b" + escaped + "\\b", "gi");
+      next = next.replace(re, function (found) {
+        return matchCase(found, map[key]);
+      });
+    });
+    return next;
+  }
+
   function worthScanning(value) {
     if (typeof value !== "string") return false;
     if (value.length < 3 || value.length > 50000) return false;
@@ -823,6 +851,8 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     applySpans: applySpans,
     stabilize: stabilize,
     unmask: unmask,
+    revealText: revealText,
+    matchCase: matchCase,
     placeholderHits: placeholderHits,
     rewritePayload: rewritePayload
   };

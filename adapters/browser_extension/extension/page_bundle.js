@@ -706,6 +706,34 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     });
   }
 
+  function matchCase(sample, value) {
+    var next = String(value || "");
+    var src = String(sample || "");
+    if (!src) return next;
+    if (src === src.toUpperCase()) return next.toUpperCase();
+    if (src === src.toLowerCase()) return next.toLowerCase();
+    if (src.charAt(0) === src.charAt(0).toUpperCase()) {
+      return next.charAt(0).toUpperCase() + next.slice(1);
+    }
+    return next;
+  }
+
+  function revealText(text, map) {
+    var next = unmask(text, map);
+    if (!map) return next;
+    var keys = Object.keys(map).filter(function (key) {
+      return key && key.charAt(0) !== "[" && key.length >= 2;
+    }).sort(function (a, b) { return b.length - a.length; });
+    keys.forEach(function (key) {
+      var escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      var re = new RegExp("\\b" + escaped + "\\b", "gi");
+      next = next.replace(re, function (found) {
+        return matchCase(found, map[key]);
+      });
+    });
+    return next;
+  }
+
   function worthScanning(value) {
     if (typeof value !== "string") return false;
     if (value.length < 3 || value.length > 50000) return false;
@@ -857,6 +885,8 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     applySpans: applySpans,
     stabilize: stabilize,
     unmask: unmask,
+    revealText: revealText,
+    matchCase: matchCase,
     placeholderHits: placeholderHits,
     rewritePayload: rewritePayload
   };
@@ -987,6 +1017,30 @@ not touch the DOM, so the node tests can run them.
     return el.textContent || "";
   }
 
+  function selectComposer(el, doc, view) {
+    var sel = view.getSelection && view.getSelection();
+    if (!sel || !doc.createRange) return;
+    var range = doc.createRange();
+    range.selectNodeContents(el);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function editorInput(el, view, inputType, data) {
+    var ev;
+    try {
+      ev = new view.InputEvent("beforeinput", {
+        bubbles: true,
+        cancelable: true,
+        inputType: inputType,
+        data: data == null ? null : data
+      });
+    } catch (err) {
+      return false;
+    }
+    return el.dispatchEvent(ev) === false;
+  }
+
   function writeComposer(el, text) {
     if (!el) return false;
     var doc = el.ownerDocument;
@@ -1003,23 +1057,21 @@ not touch the DOM, so the node tests can run them.
       return norm(readComposer(el)) === norm(text);
     }
     try { el.focus(); } catch (err2) { /* ignore */ }
-    var sel = view.getSelection && view.getSelection();
-    if (sel && doc.createRange) {
-      var range = doc.createRange();
-      range.selectNodeContents(el);
-      sel.removeAllRanges();
-      sel.addRange(range);
+    selectComposer(el, doc, view);
+    if (!editorInput(el, view, "deleteContentBackward", null)) {
+      try { doc.execCommand("delete", false, null); } catch (err3) { /* ignore */ }
     }
-    var wrote = false;
-    try { wrote = doc.execCommand("insertText", false, text); } catch (err3) { wrote = false; }
+    selectComposer(el, doc, view);
+    if (!editorInput(el, view, "insertText", text)) {
+      try { doc.execCommand("insertText", false, text); } catch (err4) { /* ignore */ }
+    }
     if (norm(readComposer(el)) !== norm(text)) {
-      try {
-        doc.execCommand("selectAll", false, null);
-        doc.execCommand("delete", false, null);
-        wrote = doc.execCommand("insertText", false, text);
-      } catch (err4) { wrote = false; }
+      selectComposer(el, doc, view);
+      if (!editorInput(el, view, "insertFromPaste", text)) {
+        try { doc.execCommand("insertText", false, text); } catch (err5) { /* ignore */ }
+      }
     }
-    return wrote || norm(readComposer(el)) === norm(text);
+    return norm(readComposer(el)) === norm(text);
   }
 
   function shieldHostOk(el) {
@@ -1194,7 +1246,8 @@ not touch the DOM, so the node tests can run them.
       verified: verified,
       blocked: !verified,
       outgoing: verified ? outgoing : "",
-      items: items
+      items: items,
+      reason: input.reason || ""
     };
   }
 
@@ -1311,10 +1364,10 @@ not touch the DOM, so the node tests can run them.
         RoboVeilComposer.writeComposer(composer, redacted);
         var readback = RoboVeilComposer.readComposer(composer);
         var stuck = RoboVeilComposer.norm(readback) !== RoboVeilComposer.norm(redacted);
-        if (!stuck || Date.now() - started > 300) {
+        if (!stuck || Date.now() - started > 800) {
           return ask("confirm", { readback: readback, redacted: redacted });
         }
-        return new Promise(function (resolve) { setTimeout(resolve, 50); }).then(settle);
+        return new Promise(function (resolve) { setTimeout(resolve, 40); }).then(settle);
       }
       return settle();
     }).then(function (decision) {

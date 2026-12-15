@@ -2,7 +2,7 @@
    The local Python bridge is optional. It is used when it answers, and only
    counts are posted to it. Real values stay in session storage. */
 
-importScripts("names.js", "api.js", "redact.js", "composer.js");
+importScripts("names.js", "api.js", "redact.js", "standin.js", "composer.js");
 
 var CORE = "http://127.0.0.1:8787";
 var memory = RoboVeilRedact.emptyMemory();
@@ -25,6 +25,9 @@ var ready = (async function () {
     workTerms.project = String(local.workTerms.project || "");
   }
   if (local.positions && typeof local.positions === "object") positions = local.positions;
+  rememberMaps = local.rememberMaps === true;
+  style = local.style === "placeholder" ? "placeholder" : "standin";
+  if (rememberMaps && local.chats && typeof local.chats === "object") chats = local.chats;
   var saved = await RoboVeilApi.storageGet("session", {});
   if (saved.byValue) memory.byValue = saved.byValue;
   if (saved.counters) memory.counters = saved.counters;
@@ -33,6 +36,9 @@ var ready = (async function () {
   if (saved.providers) memory.providers = saved.providers;
   if (typeof saved.sessionCount === "number") sessionCount = saved.sessionCount;
   if (Array.isArray(saved.sends)) sends = saved.sends.slice(-12);
+  if (saved.chats && typeof saved.chats === "object") {
+    Object.keys(saved.chats).forEach(function (key) { chats[key] = saved.chats[key]; });
+  }
 })();
 
 function paintBadge() {
@@ -57,6 +63,9 @@ var useCore = false;
 var customWords = [];
 var workTerms = { company: "", client: "", project: "" };
 var positions = {};
+var style = "standin";
+var rememberMaps = false;
+var chats = {};
 
 function localState() {
   return {
@@ -65,7 +74,10 @@ function localState() {
     useCore: useCore,
     customWords: customWords,
     workTerms: workTerms,
-    positions: positions
+    positions: positions,
+    style: style,
+    rememberMaps: rememberMaps,
+    chats: rememberMaps ? chats : {}
   };
 }
 
@@ -115,7 +127,8 @@ async function persist() {
     types: memory.types,
     providers: memory.providers || {},
     sessionCount: sessionCount,
-    sends: sends.slice(-12)
+    sends: sends.slice(-12),
+    chats: chats
   });
   await RoboVeilApi.storageSet("local", localState());
 }
@@ -188,7 +201,53 @@ function redactWithBuiltin(texts) {
   });
 }
 
-async function redactTexts(texts, host) {
+function chatFor(key) {
+  var id = key || "chat";
+  if (!chats[id]) chats[id] = RoboVeilStandin.emptyChat(id);
+  return chats[id];
+}
+
+function hiddenList(chatKey) {
+  var chat = chats[chatKey || "chat"];
+  if (!chat || !chat.byReal) return [];
+  return Object.keys(chat.byReal).map(function (key) {
+    var row = chat.byReal[key];
+    return {
+      entityType: row.type || "ID",
+      value: row.value,
+      outgoing: row.outgoing,
+      placeholder: row.token || ""
+    };
+  });
+}
+
+function screenFor(chatKey) {
+  return RoboVeilStandin.screenMap(chats[chatKey || ""] || null, memory.map);
+}
+
+function applyStyle(original, result, chatKey) {
+  var chat = chatFor(chatKey);
+  var items = itemsIn(original, result.redacted);
+  var redacted = result.redacted;
+  items.forEach(function (item) {
+    var outgoing = item.placeholder;
+    if (style === "standin" && item.entityType !== "SECRET") {
+      var fake = RoboVeilStandin.standinFor(item, chat);
+      if (fake) {
+        redacted = redacted.split(item.placeholder).join(fake);
+        outgoing = fake;
+      }
+    }
+    var id = (item.entityType || "ID") + "\n" + item.value;
+    if (!chat.byReal[id]) {
+      chat.byReal[id] = { outgoing: outgoing, token: item.placeholder, type: item.entityType, value: item.value };
+    }
+    item.outgoing = (chat.byReal[id] && chat.byReal[id].outgoing) || outgoing;
+  });
+  return { redacted: redacted, counts: result.counts, added: result.added, items: items };
+}
+
+async function redactTexts(texts, host, chatKey) {
   await ready;
   if (!enabled) {
     return {
@@ -201,6 +260,9 @@ async function redactTexts(texts, host) {
       }),
       sessionCount: sessionCount,
       map: memory.map,
+      screenMap: screenFor(chatKey),
+      style: style,
+      hidden: hiddenList(chatKey),
       sends: sends
     };
   }
@@ -224,12 +286,7 @@ async function redactTexts(texts, host) {
   sessionCount += added;
   await logEvent(counts, host);
   var packed = results.map(function (result, index) {
-    return {
-      redacted: result.redacted,
-      counts: result.counts,
-      added: result.added,
-      items: itemsIn(texts[index], result.redacted)
-    };
+    return applyStyle(texts[index], result, chatKey);
   });
   await persist();
   paintBadge();
@@ -243,6 +300,9 @@ async function redactTexts(texts, host) {
     results: packed,
     sessionCount: sessionCount,
     map: memory.map,
+    screenMap: screenFor(chatKey),
+    style: style,
+    hidden: hiddenList(chatKey),
     sends: sends
   };
 }
@@ -258,15 +318,19 @@ async function receiptSnapshot() {
   }
 }
 
-function publicStatus(receipt) {
+function publicStatus(receipt, chatKey) {
   return {
     ok: true,
     enabled: enabled,
     swap: swap,
     mode: enabled ? mode : "off",
+    style: style,
+    rememberMaps: rememberMaps,
     nerBackend: nerBackend,
     sessionCount: sessionCount,
     sends: sends,
+    hidden: hiddenList(chatKey),
+    screenMap: screenFor(chatKey),
     customWords: customWords,
     workTerms: workTerms,
     positions: positions,
@@ -280,23 +344,24 @@ if (root && root.runtime && root.runtime.onMessage) {
     if (!message || !message.type) return;
     if (message.type === "redact") {
       var texts = Array.isArray(message.texts) ? message.texts.filter(function (item) { return typeof item === "string"; }) : [];
-      redactTexts(texts, typeof message.host === "string" ? message.host : "").then(sendResponse).catch(function (err) {
+      redactTexts(texts, typeof message.host === "string" ? message.host : "", typeof message.chat === "string" ? message.chat.slice(0, 300) : "").then(sendResponse).catch(function (err) {
         sendResponse({ ok: false, error: String(err && err.message || err) });
       });
       return true;
     }
     if (message.type === "status") {
       ready.then(function () {
+        var chatKey = typeof message.chat === "string" ? message.chat.slice(0, 300) : "";
         if (!message.receipt || !useCore) {
           paintBadge();
-          sendResponse(publicStatus(null));
+          sendResponse(publicStatus(null, chatKey));
           return;
         }
         return receiptSnapshot().then(function (receipt) {
           paintBadge();
-          sendResponse(publicStatus(receipt));
+          sendResponse(publicStatus(receipt, chatKey));
         });
-      }).catch(function () { sendResponse(publicStatus(null)); });
+      }).catch(function () { sendResponse(publicStatus(null, "")); });
       return true;
     }
     if (message.type === "setEnabled") {
@@ -311,6 +376,22 @@ if (root && root.runtime && root.runtime.onMessage) {
       swap = message.swap !== false;
       RoboVeilApi.storageSet("local", localState()).then(function () {
         sendResponse({ ok: true, enabled: enabled, swap: swap });
+      });
+      return true;
+    }
+    if (message.type === "setStyle") {
+      style = message.style === "placeholder" ? "placeholder" : "standin";
+      RoboVeilApi.storageSet("local", localState()).then(function () {
+        sendResponse({ ok: true, style: style });
+      });
+      return true;
+    }
+    if (message.type === "setRemember") {
+      rememberMaps = message.rememberMaps === true;
+      RoboVeilApi.storageSet("local", localState()).then(function () {
+        return persist();
+      }).then(function () {
+        sendResponse({ ok: true, rememberMaps: rememberMaps });
       });
       return true;
     }
@@ -356,7 +437,17 @@ if (root && root.runtime && root.runtime.onMessage) {
       return true;
     }
     if (message.type === "getMap") {
-      ready.then(function () { sendResponse({ ok: true, map: memory.map, mode: mode, enabled: enabled, swap: swap }); });
+      var mapChat = typeof message.chat === "string" ? message.chat.slice(0, 300) : "";
+      ready.then(function () {
+        sendResponse({
+          ok: true,
+          map: screenFor(mapChat),
+          mode: mode,
+          enabled: enabled,
+          swap: swap,
+          style: style
+        });
+      });
       return true;
     }
   });

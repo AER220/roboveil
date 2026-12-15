@@ -796,6 +796,34 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     });
   }
 
+  function matchCase(sample, value) {
+    var next = String(value || "");
+    var src = String(sample || "");
+    if (!src) return next;
+    if (src === src.toUpperCase()) return next.toUpperCase();
+    if (src === src.toLowerCase()) return next.toLowerCase();
+    if (src.charAt(0) === src.charAt(0).toUpperCase()) {
+      return next.charAt(0).toUpperCase() + next.slice(1);
+    }
+    return next;
+  }
+
+  function revealText(text, map) {
+    var next = unmask(text, map);
+    if (!map) return next;
+    var keys = Object.keys(map).filter(function (key) {
+      return key && key.charAt(0) !== "[" && key.length >= 2;
+    }).sort(function (a, b) { return b.length - a.length; });
+    keys.forEach(function (key) {
+      var escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      var re = new RegExp("\\b" + escaped + "\\b", "gi");
+      next = next.replace(re, function (found) {
+        return matchCase(found, map[key]);
+      });
+    });
+    return next;
+  }
+
   function worthScanning(value) {
     if (typeof value !== "string") return false;
     if (value.length < 3 || value.length > 50000) return false;
@@ -947,8 +975,292 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     applySpans: applySpans,
     stabilize: stabilize,
     unmask: unmask,
+    revealText: revealText,
+    matchCase: matchCase,
     placeholderHits: placeholderHits,
     rewritePayload: rewritePayload
+  };
+});
+
+/* standin.js */
+/* Consistent stand-ins for one chat. Secrets stay as placeholders.
+   The same real value always gets the same stand-in, and a stand-in
+   is never equal to the real value. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof document === "undefined" && typeof module !== "undefined" && module.exports) module.exports = api;
+  root.RoboVeilStandin = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  var MALE = ["owen", "marcus", "julian", "caleb", "nathan", "adrian", "victor", "simon", "felix", "jonah"];
+  var FEMALE = ["clara", "nora", "helen", "irene", "rosa", "leah", "maya", "ruth", "elise", "nina"];
+  var NEUTRAL = ["alex", "rowan", "sage", "quinn", "remy", "shay", "eden", "kai", "marlow", "avery"];
+  var MALE_REAL = { samuel: 1, james: 1, john: 1, robert: 1, michael: 1, david: 1, joseph: 1, daniel: 1, andrew: 1, edouard: 1, jaime: 1, peter: 1, paul: 1, edward: 1 };
+  var FEMALE_REAL = { jane: 1, mary: 1, patricia: 1, jennifer: 1, linda: 1, elizabeth: 1, susan: 1, jessica: 1, sarah: 1, emily: 1, anna: 1, sophia: 1 };
+  var LAST = ["Morgan", "Ellis", "Parker", "Reed", "Brooks", "Hayes", "Bennett", "Cooper", "Ward", "Powell"];
+  var STREETS = ["Maple Street", "Cedar Avenue", "Oak Lane", "Pine Road", "Lake Drive"];
+  var CITIES = ["Springfield", "Riverton", "Fairview", "Franklin", "Madison", "Georgetown"];
+  var CARDS = ["4242424242424242", "4000056655665556", "5555555555554444", "2223003122003222"];
+  var CODES = "1,7,20,27,30,31,32,33,34,39,41,43,44,45,46,47,48,49,51,52,53,54,55,56,57,58,60,61,62,63,64,65,66,81,82,84,86,90,91,92,94,212,213,216,221,225,233,234,237,251,254,255,256,260,263,351,353,358".split(",");
+
+  function hash(text) {
+    var n = 2166136261;
+    var s = String(text || "");
+    for (var i = 0; i < s.length; i++) {
+      n ^= s.charCodeAt(i);
+      n = Math.imul(n, 16777619);
+    }
+    return n >>> 0;
+  }
+
+  function pick(list, seed, avoid) {
+    var skip = String(avoid || "").toLowerCase();
+    for (var i = 0; i < list.length; i++) {
+      var item = list[(seed + i) % list.length];
+      if (String(item).toLowerCase() !== skip) return item;
+    }
+    return list[0] + "x";
+  }
+
+  function title(word) {
+    var s = String(word || "");
+    return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+  }
+
+  function genderOf(first) {
+    var low = String(first || "").toLowerCase();
+    if (MALE_REAL[low] || MALE.indexOf(low) >= 0) return "m";
+    if (FEMALE_REAL[low] || FEMALE.indexOf(low) >= 0) return "f";
+    return "";
+  }
+
+  function emptyChat(key) {
+    var seed = hash(key || "chat");
+    var offset = (seed % 700) - 350;
+    if (offset === 0) offset = 17;
+    return { byReal: {}, byOut: {}, parts: {}, offset: offset, seed: seed };
+  }
+
+  function restyleDigits(original, digits) {
+    var i = 0;
+    return String(original).replace(/\d/g, function () {
+      var d = digits.charAt(i) || "0";
+      i += 1;
+      return d;
+    });
+  }
+
+  function countryLen(digits) {
+    for (var len = 3; len >= 1; len--) {
+      if (CODES.indexOf(digits.slice(0, len)) >= 0 && digits.length - len >= 4) return len;
+    }
+    return Math.min(1, digits.length);
+  }
+
+  function makeName(value, chat) {
+    var words = String(value).trim().split(/\s+/).filter(Boolean).slice(0, 3);
+    if (!words.length) return "";
+    var pool = genderOf(words[0]) === "f" ? FEMALE : (genderOf(words[0]) === "m" ? MALE : NEUTRAL);
+    var out = [];
+    for (var i = 0; i < words.length; i++) {
+      var list = i === 0 ? pool : LAST;
+      var choice = pick(list, hash(value + "\n" + i + "\n" + chat.seed), words[i]);
+      out.push(title(choice));
+    }
+    var joined = out.join(" ");
+    if (joined.toLowerCase() === String(value).trim().toLowerCase()) joined = out[0] + " Lee";
+    return joined;
+  }
+
+  function makePhone(value, chat) {
+    var digits = String(value).replace(/\D/g, "");
+    if (digits.length < 8) return "";
+    var body = digits;
+    var prefix = 0;
+    if (/^\s*00/.test(value)) {
+      prefix = 2;
+      body = digits.slice(2);
+    }
+    var keep = prefix;
+    if (/^\s*\+/.test(value) || /^\s*00/.test(value)) keep += countryLen(body);
+    else if (digits.length === 11 && digits.charAt(0) === "1") keep = 4;
+    else if (digits.length === 10) keep = 3;
+    var next = digits.split("");
+    var seed = hash(value + "\n" + chat.seed);
+    for (var i = keep; i < next.length; i++) {
+      seed = (Math.imul(seed, 33) + i) >>> 0;
+      next[i] = String(seed % 10);
+    }
+    if (next.join("") === digits && next.length) {
+      next[next.length - 1] = String((parseInt(next[next.length - 1], 10) + 1) % 10);
+    }
+    return restyleDigits(value, next.join(""));
+  }
+
+  function makeEmail(value, chat) {
+    var n = (hash(value + "\n" + chat.seed) % 9000) + 1000;
+    var email = "member" + n + "@example.com";
+    if (email.toLowerCase() === String(value).toLowerCase()) email = "member" + (n + 1) + "@example.com";
+    return email;
+  }
+
+  function makeAddress(value, chat) {
+    var num = (hash(value + chat.seed) % 80) + 11;
+    var street = pick(STREETS, hash(value + "s"), "");
+    var city = pick(CITIES, hash(value + "c"), "");
+    var low = String(value).toLowerCase();
+    if (low.indexOf(city.toLowerCase()) >= 0) city = pick(CITIES, hash(value + "c2"), city);
+    if (low.indexOf(street.toLowerCase()) >= 0) street = pick(STREETS, hash(value + "s2"), street);
+    return num + " " + street + ", " + city;
+  }
+
+  function makeDate(value, chat) {
+    var m = String(value).match(/(\d{1,4})(\D+)(\d{1,2})(\D+)(\d{1,4})/);
+    if (!m) return "";
+    var a = parseInt(m[1], 10);
+    var b = parseInt(m[3], 10);
+    var c = parseInt(m[5], 10);
+    var year;
+    var month;
+    var day;
+    var order;
+    if (m[1].length === 4) {
+      year = a; month = b; day = c; order = "Y";
+    } else if (m[5].length === 4) {
+      month = a; day = b; year = c; order = "M";
+    } else return "";
+    if (month < 1 || month > 12 || day < 1 || day > 31) return "";
+    var dt = new Date(Date.UTC(year, month - 1, day));
+    dt.setUTCDate(dt.getUTCDate() + chat.offset);
+    var ny = dt.getUTCFullYear();
+    var nm = dt.getUTCMonth() + 1;
+    var nd = dt.getUTCDate();
+    function p(n) { return n < 10 ? "0" + n : String(n); }
+    var formatted = order === "Y" ? (ny + "-" + p(nm) + "-" + p(nd)) : (p(nm) + "/" + p(nd) + "/" + ny);
+    if (formatted === String(value).trim()) {
+      dt.setUTCDate(dt.getUTCDate() + 3);
+      ny = dt.getUTCFullYear();
+      nm = dt.getUTCMonth() + 1;
+      nd = dt.getUTCDate();
+      formatted = order === "Y" ? (ny + "-" + p(nm) + "-" + p(nd)) : (p(nm) + "/" + p(nd) + "/" + ny);
+    }
+    return formatted;
+  }
+
+  function luhnOk(digits) {
+    var sum = 0;
+    var alt = false;
+    for (var i = digits.length - 1; i >= 0; i--) {
+      var n = digits.charCodeAt(i) - 48;
+      if (alt) {
+        n *= 2;
+        if (n > 9) n -= 9;
+      }
+      sum += n;
+      alt = !alt;
+    }
+    return sum % 10 === 0;
+  }
+
+  function makeCard(value, chat) {
+    var digits = String(value).replace(/\D/g, "");
+    var choices = CARDS.filter(function (card) { return card.length === digits.length && card !== digits; });
+    if (!choices.length) choices = CARDS.filter(function (card) { return card !== digits; });
+    var chosen = choices[hash(value + chat.seed) % choices.length];
+    if (!luhnOk(chosen)) return "";
+    if (chosen.length === digits.length) return restyleDigits(value, chosen);
+    return chosen.replace(/(.{4})/g, "$1 ").trim();
+  }
+
+  function makeSsn(value, chat) {
+    var seed = hash(value + "\n" + chat.seed);
+    var area = 900 + (seed % 100);
+    if (area < 900) area = 900;
+    var group = (seed % 89) + 10;
+    var serial = (seed % 9000) + 1000;
+    function p(n, w) { var s = String(n); while (s.length < w) s = "0" + s; return s; }
+    var nine = p(area, 3) + p(group, 2) + p(serial, 4);
+    var digits = String(value).replace(/\D/g, "");
+    if (nine === digits) nine = "901" + nine.slice(3);
+    return restyleDigits(value, nine);
+  }
+
+  function makeExpiry(value, chat) {
+    var m = String(value).match(/(\d{1,2})\s*([\/\-])\s*(\d{2,4})/);
+    if (!m) return "";
+    var month = parseInt(m[1], 10);
+    var bump = (Math.abs(chat.offset) % 11) + 1;
+    month += bump;
+    while (month > 12) month -= 12;
+    var year = m[3];
+    var formatted = (month < 10 ? "0" + month : String(month)) + m[2] + year;
+    if (formatted === String(value).replace(/\s/g, "")) formatted = (month === 12 ? "01" : "0" + ((month % 12) + 1)).slice(-2) + m[2] + year;
+    return formatted;
+  }
+
+  function makeCvv(value, chat) {
+    var n = (hash(value + chat.seed) % 900) + 100;
+    var text = String(n);
+    if (String(value).replace(/\D/g, "").length === 4) text = String(1000 + (n % 9000));
+    if (text === String(value).replace(/\D/g, "")) text = String((parseInt(text, 10) + 1) % 10000);
+    return restyleDigits(value, text);
+  }
+
+  function make(type, value, chat) {
+    if (type === "PERSON") return makeName(value, chat);
+    if (type === "EMAIL_ADDRESS") return makeEmail(value, chat);
+    if (type === "PHONE_NUMBER") return makePhone(value, chat);
+    if (type === "US_ADDRESS" || type === "LOCATION") return makeAddress(value, chat);
+    if (type === "DATE_OF_BIRTH") return makeDate(value, chat);
+    if (type === "CREDIT_CARD") return makeCard(value, chat);
+    if (type === "US_SSN" || type === "ITIN") return makeSsn(value, chat);
+    if (type === "EXPIRY") return makeExpiry(value, chat);
+    if (type === "CVV") return makeCvv(value, chat);
+    return "";
+  }
+
+  function standinFor(item, chat) {
+    item = item || {};
+    var value = String(item.value || "");
+    var type = item.entityType || "";
+    if (!value || type === "SECRET") return "";
+    var key = type + "\n" + value;
+    if (chat.byReal[key]) return chat.byReal[key].outgoing;
+    var outgoing = make(type, value, chat);
+    if (!outgoing || outgoing.toLowerCase() === value.trim().toLowerCase()) return "";
+    chat.byReal[key] = { outgoing: outgoing, token: item.placeholder || "", type: type, value: value };
+    chat.byOut[outgoing.toLowerCase()] = { value: value, token: item.placeholder || "", type: type };
+    if (type === "PERSON") {
+      var realParts = value.trim().split(/\s+/);
+      var fakeParts = outgoing.split(/\s+/);
+      for (var i = 0; i < realParts.length && i < fakeParts.length; i++) {
+        var part = fakeParts[i].toLowerCase();
+        if (!chat.parts[part]) chat.parts[part] = realParts[i];
+      }
+    }
+    return outgoing;
+  }
+
+  function screenMap(chat, tokenMap) {
+    var map = {};
+    Object.keys(tokenMap || {}).forEach(function (token) { map[token] = tokenMap[token]; });
+    if (!chat) return map;
+    Object.keys(chat.byReal).forEach(function (key) {
+      var row = chat.byReal[key];
+      if (row.token) map[row.token] = row.value;
+      if (row.outgoing) map[row.outgoing] = row.value;
+    });
+    Object.keys(chat.parts).forEach(function (part) {
+      if (!map[part]) map[part] = chat.parts[part];
+    });
+    return map;
+  }
+
+  return {
+    emptyChat: emptyChat,
+    genderOf: genderOf,
+    standinFor: standinFor,
+    screenMap: screenMap,
+    luhnOk: luhnOk
   };
 });
 
@@ -1077,6 +1389,30 @@ not touch the DOM, so the node tests can run them.
     return el.textContent || "";
   }
 
+  function selectComposer(el, doc, view) {
+    var sel = view.getSelection && view.getSelection();
+    if (!sel || !doc.createRange) return;
+    var range = doc.createRange();
+    range.selectNodeContents(el);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function editorInput(el, view, inputType, data) {
+    var ev;
+    try {
+      ev = new view.InputEvent("beforeinput", {
+        bubbles: true,
+        cancelable: true,
+        inputType: inputType,
+        data: data == null ? null : data
+      });
+    } catch (err) {
+      return false;
+    }
+    return el.dispatchEvent(ev) === false;
+  }
+
   function writeComposer(el, text) {
     if (!el) return false;
     var doc = el.ownerDocument;
@@ -1093,23 +1429,21 @@ not touch the DOM, so the node tests can run them.
       return norm(readComposer(el)) === norm(text);
     }
     try { el.focus(); } catch (err2) { /* ignore */ }
-    var sel = view.getSelection && view.getSelection();
-    if (sel && doc.createRange) {
-      var range = doc.createRange();
-      range.selectNodeContents(el);
-      sel.removeAllRanges();
-      sel.addRange(range);
+    selectComposer(el, doc, view);
+    if (!editorInput(el, view, "deleteContentBackward", null)) {
+      try { doc.execCommand("delete", false, null); } catch (err3) { /* ignore */ }
     }
-    var wrote = false;
-    try { wrote = doc.execCommand("insertText", false, text); } catch (err3) { wrote = false; }
+    selectComposer(el, doc, view);
+    if (!editorInput(el, view, "insertText", text)) {
+      try { doc.execCommand("insertText", false, text); } catch (err4) { /* ignore */ }
+    }
     if (norm(readComposer(el)) !== norm(text)) {
-      try {
-        doc.execCommand("selectAll", false, null);
-        doc.execCommand("delete", false, null);
-        wrote = doc.execCommand("insertText", false, text);
-      } catch (err4) { wrote = false; }
+      selectComposer(el, doc, view);
+      if (!editorInput(el, view, "insertFromPaste", text)) {
+        try { doc.execCommand("insertText", false, text); } catch (err5) { /* ignore */ }
+      }
     }
-    return wrote || norm(readComposer(el)) === norm(text);
+    return norm(readComposer(el)) === norm(text);
   }
 
   function shieldHostOk(el) {
@@ -1284,7 +1618,8 @@ not touch the DOM, so the node tests can run them.
       verified: verified,
       blocked: !verified,
       outgoing: verified ? outgoing : "",
-      items: items
+      items: items,
+      reason: input.reason || ""
     };
   }
 
@@ -1391,6 +1726,16 @@ not touch the DOM, so the node tests can run them.
     "  border: 0; background: transparent; color: #0b4f8a; font-weight: 700; cursor: pointer; padding: 0;",
     "}",
     "button.block { margin-top: 8px; width: 100%; border: 0; border-radius: 10px; padding: 8px 10px; font-weight: 700; cursor: pointer; background: #0c1424; color: white; }",
+    "button.danger { margin-top: 8px; width: 100%; border: 0; border-radius: 10px; padding: 8px 10px; font-weight: 700; cursor: pointer; background: #9f1239; color: white; }",
+    ".mode { display: flex; gap: 6px; margin: 8px 0; }",
+    ".modebtn { flex: 1; border: 1px solid #d5dfeb; background: transparent; border-radius: 999px; padding: 6px 8px; font-weight: 700; cursor: pointer; color: inherit; }",
+    ".modebtn.on { background: #0c1424; color: white; border-color: #0c1424; }",
+    ".help, .hint { margin: 6px 0; color: #3e5166; font-size: 12px; line-height: 1.4; }",
+    ".hgroup { margin: 8px 0; }",
+    ".hgroup h3 { margin: 0 0 4px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }",
+    ".hrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }",
+    "details.recent, details.words { margin-top: 8px; }",
+    "details summary { cursor: pointer; font-weight: 700; }",
     "details.words { margin-top: 10px; font-size: 13px; }",
     "details.words summary { cursor: pointer; font-weight: 700; color: #122033; }",
     "textarea, input.term { width: 100%; margin-top: 6px; border: 1px solid #d5dfeb; border-radius: 8px; padding: 6px 8px; font: 13px/1.4 inherit; color: inherit; background: transparent; }",
@@ -1400,7 +1745,8 @@ not touch the DOM, so the node tests can run them.
     "@media (prefers-color-scheme: dark) {",
     "  .card { background: color-mix(in srgb, #0c1424 90%, transparent); color: #e7eef6; border-color: rgba(255,255,255,.12); }",
     "  .card h2 { color: #f8fafc; }",
-    "  .sub, .col h3, .empty, details.words summary { color: #d7e3f0; }",
+    "  .sub, .col h3, .empty, .help, .hint, details summary { color: #d7e3f0; }",
+    "  .modebtn.on { background: #f8fafc; color: #0c1424; }",
     "  .col { background: rgba(255,255,255,.06); }",
     "  .namechip { background: #1e3a8a; color: #dbeafe; }",
     "  .email { background: #5b21b6; color: #ede9fe; }",
@@ -1475,41 +1821,76 @@ not touch the DOM, so the node tests can run them.
 
     var head = el("div", "head");
     var title = el("h2", "", "RoboVeil");
-    var dockBtn = el("button", "link", "Dock");
+    var helpBtn = el("button", "link", "Help");
+    helpBtn.type = "button";
+    helpBtn.setAttribute("aria-label", "Explain these controls");
+    var dockBtn = el("button", "link", "Tuck away");
     dockBtn.type = "button";
     head.appendChild(title);
+    head.appendChild(helpBtn);
     head.appendChild(dockBtn);
-    var sub = el("p", "sub", "Built-in mode catches common names, addresses, and keys. The optional local app catches more.");
+    var sub = el("p", "sub", "Stand-ins are consistent fakes so the chat stays useful. Placeholders are labels like [NAME_1].");
+    var helpBox = el("div", "help");
+    helpBox.hidden = true;
+    [
+      "Protect what I send: block a message that still has personal details.",
+      "Show real values in chat: you see the real text. The model still got the stand-in or placeholder.",
+      "Stand-ins: a consistent fake so the chat stays useful.",
+      "Placeholders: labels like [NAME_1].",
+      "Remember on this computer: keep stand-ins after the browser closes. Off unless you turn it on."
+    ].forEach(function (line) { helpBox.appendChild(el("p", "hint", line)); });
     var tab = el("button", "tab", "RoboVeil");
     tab.type = "button";
     tab.hidden = true;
     tab.setAttribute("aria-label", "Show RoboVeil");
     var protect = el("label", "row");
-    protect.appendChild(el("span", "", "Protection"));
+    protect.appendChild(el("span", "", "Protect what I send"));
     var protectInput = el("input");
     protectInput.type = "checkbox";
     protectInput.checked = true;
     protect.appendChild(protectInput);
     var swapRow = el("label", "row");
-    swapRow.appendChild(el("span", "", "Swap on screen"));
+    swapRow.appendChild(el("span", "", "Show real values in chat"));
     var swapInput = el("input");
     swapInput.type = "checkbox";
     swapInput.id = "rv-swap";
     swapInput.checked = true;
     swapRow.appendChild(swapInput);
+    var modeRow = el("div", "mode");
+    var standBtn = el("button", "modebtn on", "Stand-ins");
+    standBtn.type = "button";
+    standBtn.id = "rv-standin";
+    var placeBtn = el("button", "modebtn", "Placeholders");
+    placeBtn.type = "button";
+    placeBtn.id = "rv-placeholder";
+    modeRow.appendChild(standBtn);
+    modeRow.appendChild(placeBtn);
+    var rememberRow = el("label", "row");
+    rememberRow.appendChild(el("span", "", "Remember on this computer"));
+    var rememberInput = el("input");
+    rememberInput.type = "checkbox";
+    rememberInput.id = "rv-remember";
+    rememberRow.appendChild(rememberInput);
+    var hiddenBox = el("div", "hidden");
     var list = el("div", "sends");
+    var recent = el("details", "recent");
+    recent.appendChild(el("summary", "", "Recent sends"));
+    recent.appendChild(list);
     var tools = el("div", "row");
-    var clear = el("button", "link", "Clear now");
+    var clear = el("button", "link", "Clear recent sends");
     clear.type = "button";
-    var flip = el("button", "link", "Flip all");
+    var flip = el("button", "link", "Show all real values");
     flip.type = "button";
     flip.id = "rv-flip";
     tools.appendChild(flip);
     tools.appendChild(clear);
     card.appendChild(head);
     card.appendChild(sub);
+    card.appendChild(helpBox);
     card.appendChild(protect);
     card.appendChild(swapRow);
+    card.appendChild(modeRow);
+    card.appendChild(rememberRow);
     var words = el("details", "words");
     var summary = el("summary", "", "Custom words");
     var company = el("input", "term");
@@ -1527,20 +1908,22 @@ not touch the DOM, so the node tests can run them.
     var saveWords = el("button", "block", "Save words");
     saveWords.type = "button";
     words.appendChild(summary);
+    words.appendChild(el("p", "hint", "Whole words you add are swapped too. They stay on this computer."));
     words.appendChild(company);
     words.appendChild(client);
     words.appendChild(project);
     words.appendChild(customBox);
     words.appendChild(saveWords);
-    card.appendChild(list);
+    card.appendChild(hiddenBox);
     card.appendChild(tools);
+    card.appendChild(recent);
     card.appendChild(words);
     shadow.appendChild(pill);
     shadow.appendChild(tab);
     shadow.appendChild(card);
     (parent || document.documentElement).appendChild(host);
 
-    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", count: 0, sends: [] };
+    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "standin", remember: false, help: false, confirmSend: false, count: 0, sends: [], hidden: [], revealed: {} };
     var place = { x: null, y: null, docked: false };
     var dragging = false;
 
@@ -1580,7 +1963,40 @@ not touch the DOM, so the node tests can run them.
         ? "Protection is off. Sends are not changed."
         : (state.mode === "core"
           ? "Local app is on. It catches more than built-in mode."
-          : "Built-in mode catches common names, addresses, and keys. The optional local app catches more.");
+          : "Built-in mode catches common names, addresses, and keys. Stand-ins are consistent fakes so the chat stays useful.");
+      standBtn.className = "modebtn" + (state.style === "standin" ? " on" : "");
+      placeBtn.className = "modebtn" + (state.style === "placeholder" ? " on" : "");
+      rememberInput.checked = state.remember;
+      helpBox.hidden = !state.help;
+      hiddenBox.textContent = "";
+      hiddenBox.appendChild(el("h3", "", "Hidden in this chat"));
+      if (!state.hidden.length) hiddenBox.appendChild(el("p", "empty", "Nothing hidden yet."));
+      var groups = {};
+      state.hidden.forEach(function (item) {
+        var key = item.entityType || "ID";
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(item);
+      });
+      Object.keys(groups).forEach(function (key) {
+        var group = el("div", "hgroup");
+        group.appendChild(el("h3", "", key + " · " + groups[key].length));
+        groups[key].forEach(function (item) {
+          var row = el("div", "hrow");
+          var chip = el("span", "chip " + chipClass(item.entityType), item.outgoing || item.placeholder || "");
+          var id = (item.placeholder || "") + "\n" + (item.value || "");
+          var eye = el("button", "tiny", state.revealed[id] ? (item.value || "") : "Show");
+          eye.type = "button";
+          eye.setAttribute("aria-label", "Show the real value");
+          eye.addEventListener("click", function () {
+            state.revealed[id] = !state.revealed[id];
+            paint();
+          });
+          row.appendChild(chip);
+          row.appendChild(eye);
+          group.appendChild(row);
+        });
+        hiddenBox.appendChild(group);
+      });
       list.textContent = "";
       if (!state.sends.length) {
         list.appendChild(el("p", "empty", "Nothing held back yet. Send a message and the swap shows up here."));
@@ -1590,9 +2006,11 @@ not touch the DOM, so the node tests can run them.
         var block = el("div", "send");
         var status = el("div", "status " + (send.verified ? "ok" : (send.blocked ? "bad" : "")));
         if (send.verified) status.appendChild(check());
-        var label = send.verified ? "verified" : (send.blocked ? "not verified, blocked" : "nothing held back");
+        var label = send.verified ? "Verified" : (send.blocked ? "Stopped, nothing sent" : "Nothing held back");
         if (send.blocked && send.repeat > 1) label += " · " + send.repeat + " tries";
+        status.title = send.reason || (send.blocked ? "The text box still had the original details, so nothing was sent." : "");
         status.appendChild(document.createTextNode(label));
+        if (send.blocked) block.appendChild(el("p", "hint", send.reason || "The text box still had the original details, so nothing was sent."));
         block.appendChild(status);
         var cols = el("div", "cols");
         var left = el("div", "col");
@@ -1620,9 +2038,17 @@ not touch the DOM, so the node tests can run them.
         cols.appendChild(right);
         block.appendChild(cols);
         if (!send.verified && index === 0 && handlers && handlers.onSendAnyway) {
-          var anyway = el("button", "block", "Send anyway");
+          var anyway = el("button", "danger", state.confirmSend ? "Click again to send the original" : "Send without protection");
           anyway.type = "button";
-          anyway.addEventListener("click", function () { handlers.onSendAnyway(); });
+          anyway.addEventListener("click", function () {
+            if (!state.confirmSend) {
+              state.confirmSend = true;
+              paint();
+              return;
+            }
+            state.confirmSend = false;
+            handlers.onSendAnyway();
+          });
           block.appendChild(anyway);
         }
         if ((send.items || []).some(function (item) { return item.entityType === "SECRET"; })) {
@@ -1708,6 +2134,25 @@ not touch the DOM, so the node tests can run them.
     flip.addEventListener("click", function () {
       if (handlers && handlers.onFlipAll) handlers.onFlipAll();
     });
+    helpBtn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      state.help = !state.help;
+      paint();
+    });
+    standBtn.addEventListener("click", function () {
+      state.style = "standin";
+      paint();
+      if (handlers && handlers.onStyle) handlers.onStyle("standin");
+    });
+    placeBtn.addEventListener("click", function () {
+      state.style = "placeholder";
+      paint();
+      if (handlers && handlers.onStyle) handlers.onStyle("placeholder");
+    });
+    rememberInput.addEventListener("change", function () {
+      state.remember = rememberInput.checked;
+      if (handlers && handlers.onRemember) handlers.onRemember(state.remember);
+    });
     saveWords.addEventListener("click", function () {
       if (handlers && handlers.onCustom) {
         handlers.onCustom({
@@ -1723,6 +2168,9 @@ not touch the DOM, so the node tests can run them.
       state.mode = next.mode || "builtin";
       state.count = next.sessionCount || 0;
       state.sends = next.sends || [];
+      state.style = next.style === "placeholder" ? "placeholder" : (next.style || state.style);
+      state.remember = next.rememberMaps === true;
+      state.hidden = next.hidden || state.hidden;
       if (next.place && !dragging) {
         place.x = typeof next.place.x === "number" ? next.place.x : place.x;
         place.y = typeof next.place.y === "number" ? next.place.y : place.y;
@@ -1772,6 +2220,7 @@ not touch the DOM, so the node tests can run them.
   var shieldOn = true;
   var lastMap = {};
   var lastJob = null;
+  var lastOriginal = "";
   var widget = null;
   var TOKEN = /\[[A-Z][A-Z0-9]*_\d+\]/;
 
@@ -1786,27 +2235,37 @@ not touch the DOM, so the node tests can run them.
     });
   }
 
+  function chatKey() {
+    return location.hostname + location.pathname;
+  }
+
   function refresh() {
-    RoboVeilApi.sendMessage({ type: "status" }).then(function (status) {
+    RoboVeilApi.sendMessage({ type: "status", chat: chatKey() }).then(function (status) {
       if (!status) return;
       swap = status.swap !== false;
       lastMap = {};
       if (status.positions && status.positions[location.host]) status.place = status.positions[location.host];
       shieldOn = status.enabled !== false;
+      if (status.screenMap) lastMap = status.screenMap;
       if (widget) widget.render(status);
       scheduleShields(shieldOn);
+      redrawScreen();
     });
-    RoboVeilApi.sendMessage({ type: "getMap" }).then(function (res) {
-      if (res && res.map) lastMap = res.map;
+    RoboVeilApi.sendMessage({ type: "getMap", chat: chatKey() }).then(function (res) {
+      if (res && res.map) {
+        lastMap = res.map;
+        redrawScreen();
+      }
     });
   }
 
-  function record(job, confirmed) {
+  function record(job, confirmed, reason) {
     var record = {
       confirmed: confirmed,
       blocked: !confirmed,
       outgoing: confirmed ? job.redacted : "",
-      items: job.items || []
+      items: job.items || [],
+      reason: reason || ""
     };
     return RoboVeilApi.sendMessage({ type: "recordKept", record: record }).then(refresh);
   }
@@ -1820,14 +2279,14 @@ not touch the DOM, so the node tests can run them.
       window.postMessage(msg, "*");
     }
     if (data.kind === "protect") {
-      RoboVeilApi.sendMessage({ type: "redact", texts: [data.text || ""], host: location.host }).then(function (res) {
+      RoboVeilApi.sendMessage({ type: "redact", texts: [data.text || ""], host: location.host, chat: chatKey() }).then(function (res) {
         if (!res || !res.ok) {
           window.postMessage({ source: "roboveil-content", id: data.id, ok: false, error: "redact failed" }, "*");
           return;
         }
         var result = (res.results && res.results[0]) || { redacted: data.text || "", items: [], added: 0 };
         lastJob = { original: data.text || "", redacted: result.redacted, items: result.items || [] };
-        lastMap = res.map || lastMap;
+        lastMap = res.screenMap || res.map || lastMap;
         reply({
           enabled: res.enabled !== false,
           redacted: result.redacted,
@@ -1849,8 +2308,8 @@ not touch the DOM, so the node tests can run them.
         count: (job.items || []).length
       });
       var allow = decision.action === "allow" && decision.verified !== false;
-      if ((job.items || []).length) record(job, allow && decision.verified);
-      else if (!allow) record(job, false);
+      if ((job.items || []).length) record(job, allow && decision.verified, decision.reason);
+      else if (!allow) record(job, false, decision.reason);
       reply({ allow: allow });
       return;
     }
@@ -1879,14 +2338,66 @@ not touch the DOM, so the node tests can run them.
   function skipNode(node) {
     var parent = node.parentElement;
     if (!parent) return true;
-    if (parent.closest("[data-roboveil-keep], textarea, input, [contenteditable='true'], #prompt-textarea, #prompt, #roboveil-root, button.rv-chip")) return true;
+    if (parent.closest("[data-roboveil-keep], textarea, input, #prompt-textarea, #prompt, #roboveil-root, button.rv-chip")) return true;
+    var editable = parent.closest("[contenteditable='true']");
+    if (editable && !editable.closest("[data-message-author-role]")) return true;
     return false;
+  }
+
+  function escapeRe(text) {
+    return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function collectHits(text) {
+    var found = [];
+    function overlaps(start, end) {
+      return found.some(function (hit) { return start < hit.end && hit.start < end; });
+    }
+    RoboVeilRedact.placeholderHits(text).forEach(function (hit) {
+      if (!Object.prototype.hasOwnProperty.call(lastMap, hit.token)) return;
+      found.push({ start: hit.start, end: hit.end, chip: hit.token, real: lastMap[hit.token] });
+    });
+    var keys = Object.keys(lastMap).filter(function (key) {
+      return key && key.charAt(0) !== "[" && String(lastMap[key] || "").length >= 2;
+    }).sort(function (a, b) { return b.length - a.length; });
+    keys.forEach(function (key) {
+      var re = new RegExp("\\b" + escapeRe(key) + "\\b", "gi");
+      var match;
+      while ((match = re.exec(text))) {
+        if (overlaps(match.index, match.index + match[0].length)) continue;
+        found.push({
+          start: match.index,
+          end: match.index + match[0].length,
+          chip: match[0],
+          real: RoboVeilRedact.matchCase(match[0], lastMap[key])
+        });
+      }
+    });
+    if (!swap) {
+      var reals = keys.map(function (key) {
+        return { outgoing: key, real: String(lastMap[key]) };
+      }).sort(function (a, b) { return b.real.length - a.real.length; });
+      reals.forEach(function (pair) {
+        var re = new RegExp("\\b" + escapeRe(pair.real) + "\\b", "gi");
+        var match;
+        while ((match = re.exec(text))) {
+          if (overlaps(match.index, match.index + match[0].length)) continue;
+          found.push({
+            start: match.index,
+            end: match.index + match[0].length,
+            chip: RoboVeilRedact.matchCase(match[0], pair.outgoing),
+            real: match[0]
+          });
+        }
+      });
+    }
+    found.sort(function (a, b) { return a.start - b.start; });
+    return found;
   }
 
   function paintNode(textNode) {
     if (!textNode || textNode.nodeType !== 3 || skipNode(textNode)) return;
-    var hits = RoboVeilRedact.placeholderHits(textNode.nodeValue);
-    var known = hits.filter(function (hit) { return Object.prototype.hasOwnProperty.call(lastMap, hit.token); });
+    var known = collectHits(textNode.nodeValue);
     if (!known.length) return;
     var text = textNode.nodeValue;
     var frag = document.createDocumentFragment();
@@ -1894,15 +2405,15 @@ not touch the DOM, so the node tests can run them.
     known.forEach(function (hit) {
       if (hit.start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, hit.start)));
       if (swap) {
-        frag.appendChild(document.createTextNode(lastMap[hit.token]));
+        frag.appendChild(document.createTextNode(hit.real));
       } else {
         var btn = document.createElement("button");
         btn.type = "button";
         btn.className = "rv-chip";
-        btn._rvToken = hit.token;
-        btn._rvValue = lastMap[hit.token];
+        btn._rvToken = hit.chip;
+        btn._rvValue = hit.real;
         btn._rvShown = false;
-        btn.textContent = hit.token;
+        btn.textContent = hit.chip;
         var colors = chipColor(hit.token);
         btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";";
         btn.addEventListener("click", function (ev) {
@@ -1925,9 +2436,28 @@ not touch the DOM, so the node tests can run them.
     var pending = [];
     var node;
     while ((node = walker.nextNode())) {
-      if (node.nodeValue && RoboVeilRedact.placeholderHits(node.nodeValue).length) pending.push(node);
+      if (node.nodeValue && collectHits(node.nodeValue).length) pending.push(node);
     }
     pending.forEach(paintNode);
+  }
+
+  function messageRoots() {
+    var roots = [];
+    document.querySelectorAll("[data-message-author-role]").forEach(function (node) { roots.push(node); });
+    var screen = document.getElementById("screen");
+    if (screen) roots.push(screen);
+    if (!roots.length) {
+      var main = document.querySelector("main") || document.querySelector("[role='main']") || document.body;
+      if (main) roots.push(main);
+    }
+    return roots;
+  }
+
+  function redrawScreen() {
+    if (!lastMap || painting) return;
+    painting = true;
+    try { messageRoots().forEach(decorateRoot); }
+    finally { painting = false; }
   }
 
   function flipAll(show) {
@@ -1948,16 +2478,14 @@ not touch the DOM, so the node tests can run them.
         scheduled = false;
         painting = true;
         try {
-          var root = document.querySelector("main") || document.querySelector("[role='main']") || document.getElementById("screen") || document.body;
-          decorateRoot(root);
-          if (DEMO) decorateRoot(document.getElementById("screen"));
+          redrawScreen();
         } finally {
           painting = false;
         }
       });
     });
     onReady(function () {
-      var root = document.querySelector("main") || document.querySelector("[role='main']") || document.body;
+      var root = document.body || document.querySelector("main");
       if (root) observer.observe(root, { subtree: true, childList: true, characterData: true });
     });
   }
@@ -2024,7 +2552,7 @@ not touch the DOM, so the node tests can run them.
     var outbound = document.getElementById("outbound");
     var wire = document.getElementById("reply-wire");
     var screen = document.getElementById("screen");
-    RoboVeilApi.sendMessage({ type: "redact", texts: [original], host: location.host }).then(function (res) {
+    RoboVeilApi.sendMessage({ type: "redact", texts: [original], host: location.host, chat: chatKey() }).then(function (res) {
       if (!res || !res.ok) {
         if (outbound) outbound.textContent = "Redaction did not finish. Nothing was marked as sent.";
         return;
@@ -2033,20 +2561,24 @@ not touch the DOM, so the node tests can run them.
       var redacted = result.redacted;
       var items = result.items || [];
       var reply = "I can help with that. You wrote: " + redacted;
+      var screenMap = res.screenMap || res.map || {};
       if (outbound) outbound.textContent = redacted;
       if (wire) wire.textContent = reply;
       if (screen) {
         screen.textContent = "";
         var you = document.createElement("div");
         you.className = "bubble you";
+        you.setAttribute("data-message-author-role", "user");
         you.textContent = swap ? original : redacted;
         var bot = document.createElement("div");
         bot.className = "bubble bot";
-        bot.textContent = swap ? RoboVeilRedact.unmask(reply, res.map || {}) : reply;
+        bot.setAttribute("data-message-author-role", "assistant");
+        bot.textContent = swap ? RoboVeilRedact.revealText(reply, screenMap) : reply;
         screen.appendChild(you);
         screen.appendChild(bot);
       }
-      lastMap = res.map || {};
+      lastMap = screenMap;
+      lastOriginal = original;
       lastJob = { original: original, redacted: redacted, items: items };
       var momentLabel = document.querySelector("#moment span");
       if (momentLabel) momentLabel.textContent = "Verified in " + (res.ms == null ? "" : res.ms + " ms. ") + "Your data stayed here.";
@@ -2062,6 +2594,7 @@ not touch the DOM, so the node tests can run them.
       });
       record(lastJob, decision.verified);
       if (widget) widget.render(res);
+      redrawScreen();
     });
   }
 
@@ -2172,12 +2705,8 @@ not touch the DOM, so the node tests can run them.
       onSwap: function (value) {
         swap = value;
         RoboVeilApi.sendMessage({ type: "setSwap", swap: value }).then(function () {
-          if (DEMO) {
-            var box = document.getElementById("prompt");
-            if (box && document.getElementById("outbound") && document.getElementById("outbound").textContent.indexOf("[") >= 0) {
-              showDemo(box.value);
-            }
-          }
+          if (DEMO && lastOriginal) showDemo(lastOriginal);
+          else redrawScreen();
           refresh();
         });
       },
@@ -2185,7 +2714,16 @@ not touch the DOM, so the node tests can run them.
         RoboVeilApi.sendMessage({ type: "clearKept" }).then(refresh);
       },
       onFlipAll: function () {
-        flipAll(null);
+        flipAll(true);
+      },
+      onStyle: function (value) {
+        RoboVeilApi.sendMessage({ type: "setStyle", style: value }).then(function () {
+          if (DEMO && lastOriginal) showDemo(lastOriginal);
+          refresh();
+        });
+      },
+      onRemember: function (value) {
+        RoboVeilApi.sendMessage({ type: "setRemember", rememberMaps: value }).then(refresh);
       },
       onCustom: function (payload) {
         RoboVeilApi.sendMessage({
