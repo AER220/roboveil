@@ -166,6 +166,23 @@ test("the shield stays in a prompt corner that is clear of the panel", () => {
   assert.equal(both, null);
 });
 
+test("a readback without brackets still counts as verified when the tags and no raw values remain", () => {
+  const decision = c.decideComposerSend({
+    enabled: true,
+    ok: true,
+    original: "to my landlord Robert King at 742 Evergreen Terrace, Springfield, IL 62704",
+    redacted: "to my landlord [Person_1: landlord] at [Address_1: Springfield, IL]",
+    readback: "to my landlord Person_1: landlord at Address_1: Springfield, IL",
+    pairs: [
+      { value: "Robert King", token: "[Person_1]" },
+      { value: "742 Evergreen Terrace, Springfield, IL 62704", token: "[Address_1]" }
+    ],
+    count: 2
+  });
+  assert.equal(decision.action, "allow");
+  assert.equal(decision.verified, true);
+});
+
 test("a saved pill position that is off screen is pulled back on", () => {
   const far = c.clampPlace({ x: 4000, y: -80, docked: false }, { width: 1280, height: 720 });
   assert.ok(far.x >= 0 && far.x <= 1280 - 48);
@@ -186,6 +203,6 @@ test("repeated blocked sends collapse into one row", () => {
   assert.equal(sends.length, 1);
   assert.equal(sends[0].repeat, 3);
   sends = c.collapseKept(sends, { blocked: false, verified: true, items: blocked.items });
-  assert.equal(sends.length, 2);
+  assert.equal(sends.length, 1);
   assert.equal(sends[0].verified, true);
 });

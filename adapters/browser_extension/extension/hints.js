@@ -5,7 +5,7 @@
   if (typeof document === "undefined" && typeof module !== "undefined" && module.exports) module.exports = api;
   root.RoboVeilHints = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
-  var REL = ["cousin", "mom", "dad", "mother", "father", "brother", "sister", "wife", "husband", "boss", "manager", "coworker", "friend", "client", "doctor", "professor", "teacher"];
+  var REL = ["landlord", "tenant", "roommate", "neighbor", "partner", "girlfriend", "boyfriend", "cousin", "mom", "dad", "mother", "father", "brother", "sister", "wife", "husband", "son", "daughter", "uncle", "aunt", "grandma", "grandpa", "nephew", "niece", "boss", "manager", "coworker", "colleague", "friend", "client", "doctor", "professor", "teacher", "lawyer", "accountant", "pastor", "coach", "assistant", "ceo", "hr"];
   var FREE = { gmail: "Gmail", yahoo: "Yahoo", outlook: "Outlook", hotmail: "Hotmail", icloud: "iCloud", aol: "AOL", proton: "Proton", protonmail: "Proton" };
   var CODES = {
     "1": "US", "20": "Egypt", "27": "South Africa", "33": "France", "34": "Spain", "39": "Italy",
@@ -52,7 +52,10 @@
       }
     });
     if (found && foundAt >= 0) return found;
-    if (/\b(?:my name is|i am|i'm|this is)\b/.test(low)) return "me";
+    if (/\b(?:my name is|i am|i'm|this is)\b/.test(low) || /\bme\b/.test(low)) return "me";
+    var full = String(text || "");
+    var nameAt = full.toLowerCase().indexOf(String(value || "").toLowerCase());
+    if (nameAt >= 0 && nameAt + String(value || "").length >= full.trim().length - 1) return "me";
     return "";
   }
 
@@ -192,11 +195,35 @@
     return names[type] || "Other";
   }
 
+  function aliasKnownNames(text, book, level) {
+    var people = [];
+    Object.keys((book && book.byReal) || {}).forEach(function (id) {
+      var row = book.byReal[id];
+      if (!row || row.type !== "PERSON" || !row.value || !row.token) return;
+      people.push({ parts: String(row.value).trim().split(/\s+/), token: row.token, hint: row.hint || "" });
+    });
+    if (!people.length) return String(text || "");
+    return String(text || "").replace(/\b([A-Z][a-z'’-]{2,30})\b/g, function (word, _w, offset, source) {
+      var open = source.lastIndexOf("[", offset);
+      var close = source.lastIndexOf("]", offset);
+      if (open > close) return word;
+      var hits = {};
+      people.forEach(function (person) {
+        for (var i = 0; i < person.parts.length; i++) {
+          if (person.parts[i].toLowerCase() === word.toLowerCase()) hits[person.token] = person;
+        }
+      });
+      var keys = Object.keys(hits);
+      if (keys.length !== 1) return word;
+      return formatTag(hits[keys[0]].token, hits[keys[0]].hint, level || "light");
+    });
+  }
+
   function shownToAi(item, style, level) {
     item = item || {};
     if (style === "standin" && item.entityType !== "SECRET" && item.standin) return item.standin;
     return formatTag(item.placeholder || item.token || "", item.hint, level || "light");
   }
 
-  return { derive: derive, formatTag: formatTag, clean: clean, groupLabel: groupLabel, shownToAi: shownToAi };
+  return { derive: derive, formatTag: formatTag, clean: clean, groupLabel: groupLabel, shownToAi: shownToAi, aliasKnownNames: aliasKnownNames };
 });

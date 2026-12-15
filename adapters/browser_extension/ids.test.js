@@ -29,6 +29,39 @@ test("routing, iban, passport, and card stay in their own tokens", () => {
   gone("card 4111-1111-1111-1111 cvv 123", "4111-1111-1111-1111", /\[Card_/);
 });
 
+test("a name beside an email is tagged even when the first name is uncommon", () => {
+  const notes = "Meeting notes: Ngozi Okafor (ngozi.okafor@example.com, +234 803 123 4567) will meet Pierre Dubois from Paris (+33 6 12 34 56 78).";
+  const redacted = out(notes);
+  assert.equal(redacted.includes("Ngozi"), false);
+  assert.equal(redacted.includes("Okafor"), false);
+  assert.equal(redacted.includes("Pierre"), false);
+  assert.equal(redacted.includes("Dubois"), false);
+  assert.equal(redacted.includes("ngozi.okafor@"), false);
+  assert.equal(redacted.includes("+234"), false);
+  assert.equal(redacted.includes("+33"), false);
+  assert.equal(redacted.includes("Paris"), true);
+});
+
+test("a street and the city stay one address, and quotes stay outside secrets", () => {
+  const line = "to my landlord Robert King at 742 Evergreen Terrace, Springfield, IL 62704";
+  const redacted = out(line);
+  assert.equal(redacted.includes("742"), false);
+  assert.equal(redacted.includes("Evergreen"), false);
+  assert.equal(redacted.includes("62704"), false);
+  assert.equal((redacted.match(/\[Address_/g) || []).length, 1);
+  const db = 'DB = "postgres://admin:Pass2026!@10.0.0.5:5432/prod"';
+  const code = out(db);
+  assert.ok(code.startsWith('DB = "'), code);
+  assert.ok(code.endsWith('"'), code);
+  assert.equal(code.includes("Pass2026"), false);
+  assert.equal(code.includes("10.0.0.5"), false);
+  const key = "openai.api_key = \"" + ["sk-", "proj-", "testonlynotlive0000aaaa"].join("") + "\"";
+  const keyed = out(key);
+  assert.ok(keyed.includes('= "'), keyed);
+  assert.ok(keyed.endsWith('"'), keyed);
+  assert.equal(keyed.includes("testonlynotlive"), false);
+});
+
 test("the signed-in chat sentences keep phones and card expiry", () => {
   const cousins = "My cousin Samuel Tabi is in Cameroon at +237 6 77 12 34 56 and my friend in London is +44 20 7946 0958.";
   const redacted = out(cousins);

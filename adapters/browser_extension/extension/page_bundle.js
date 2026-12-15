@@ -138,6 +138,12 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return sum % 10 === 0;
   }
 
+  function trimEdge(text, start, end) {
+    var edge = /["'`()\[\]{},.;]/;
+    while (end > start && edge.test(String(text || "").charAt(end - 1))) end -= 1;
+    return end;
+  }
+
   function pushMatch(spans, start, end, entityType, provider) {
     if (end <= start) return;
     var span = {
@@ -357,6 +363,11 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       if (!nameTokensOk([match[1], match[2]])) continue;
       pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
     }
+    var beside = /([A-Z][a-z'’-]{2,20})\s+([A-Z][a-z'’-]{2,30})(?=[^\n]{0,60}(?:@|\+\d))/g
+    while ((match = beside.exec(text))) {
+      if (!nameTokensOk([match[1], match[2]])) continue;
+      pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
+    }
     var lines = text.split("\n");
     var flags = lines.map(function (line) {
       return /@/.test(line) || /,\s*[A-Z]{2}\s+\d{5}/.test(line) || /(?:\+?\d[\d\s().-]{7,}\d)/.test(line);
@@ -378,11 +389,30 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
   }
 
   function addressSpans(text, spans) {
-    var postal = /\b(?:[A-Z][A-Za-z0-9.'-]*\s+){0,4}[A-Z][A-Za-z.'-]+,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g;
+    var suffix = "terrace|ter|street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|court|ct|place|pl|highway|hwy|parkway|pkwy|circle|cir";
+    var streetRe = new RegExp("\\b\\d{1,6}\\s+(?:[A-Za-z0-9][A-Za-z0-9'.-]*\\s+){0,5}(?:" + suffix + ")\\b(?:\\s*,?\\s*(?:apt|apartment|suite|ste|unit|#)\\s*[A-Za-z0-9-]+)?", "gi");
+    var postalRe = /\b[A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+)?,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g;
+    var streets = [];
+    var postals = [];
     var match;
-    while ((match = postal.exec(text))) {
-      pushMatch(spans, match.index, match.index + match[0].length, "US_ADDRESS");
-    }
+    while ((match = streetRe.exec(text))) streets.push({ start: match.index, end: match.index + match[0].length });
+    while ((match = postalRe.exec(text))) postals.push({ start: match.index, end: match.index + match[0].length, used: false });
+    streets.forEach(function (street) {
+      var postal = null;
+      for (var i = 0; i < postals.length; i++) {
+        if (postals[i].used) continue;
+        if (postals[i].start < street.end || postals[i].start > street.end + 3) continue;
+        if (!/^[\s,]*$/.test(text.slice(street.end, postals[i].start))) continue;
+        postal = postals[i];
+      }
+      if (postal) {
+        postal.used = true;
+        pushMatch(spans, street.start, postal.end, "US_ADDRESS");
+      } else pushMatch(spans, street.start, street.end, "US_ADDRESS");
+    });
+    postals.forEach(function (postal) {
+      if (!postal.used) pushMatch(spans, postal.start, postal.end, "US_ADDRESS");
+    });
   }
 
   function ssnOk(digits) {
@@ -524,16 +554,16 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     while ((match = ip.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "IP_ADDRESS");
     var gps = /\b-?\d{1,3}\.\d{3,},\s*-?\d{1,3}\.\d{3,}\b/g;
     while ((match = gps.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "GPS");
-    var url = /\b(?:https?:\/\/)?(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9-]+\.)+(?:local|internal|corp))(?::\d+)?(?:\/[^\s]*)?/gi;
+    var url = /\b(?:https?:\/\/)?(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9-]+\.)+(?:local|internal|corp))(?::\d+)?(?:\/[^\s"'`<>()\[\]{},]*)?/gi;
     while ((match = url.exec(text))) {
       var host = match[0];
       if (/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host) || /localhost|\.local|\.internal|\.corp/i.test(host)) {
         pushMatch(spans, match.index, match.index + match[0].length, "PRIVATE_URL");
       }
     }
-    addSecret(text, spans, /\b(?:postgres|mongodb|mysql):\/\/[^\s]+/gi, "Database URL");
+    addSecret(text, spans, /\b(?:postgres|mongodb|mysql):\/\/[^\s"'`<>()\[\]{},]+/gi, "Database URL");
     cue(/cvv|cvc|security\s+code/gi, /\b(\d{3,4})\b/, "CVV");
-    var meet = /https?:\/\/(?:[\w.-]+\.)?(?:zoom\.us|teams\.microsoft\.com|meet\.google\.com)\/[^\s]+/gi;
+    var meet = /https?:\/\/(?:[\w.-]+\.)?(?:zoom\.us|teams\.microsoft\.com|meet\.google\.com)\/[^\s"'`<>()\[\]{},]+/gi;
     while ((match = meet.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "MEETING");
   }
 
@@ -567,19 +597,17 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     phoneSpans(text, spans);
     expirySpans(text, spans);
     idSpans(text, spans);
-    collectRegex(
-      text,
-      /\b\d{1,6}\s+(?:[A-Za-z][A-Za-z'.]*\s+){1,3}(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|court|ct|place|pl)\b/gi,
-      "US_ADDRESS",
-      spans,
-      false
-    );
     cardSpans(text, spans);
     nameSpans(text, spans);
     addressSpans(text, spans);
     healthSpans(text, spans);
     secretSpans(text, spans);
     customSpans(text, spans, words);
+    spans.forEach(function (sp) {
+      if (sp.entity_type === "SECRET" || sp.entity_type === "PRIVATE_URL" || sp.entity_type === "MEETING" || sp.entity_type === "CONNECTION") {
+        sp.end = trimEdge(text, sp.start, sp.end);
+      }
+    });
     return mergeSpans(spans);
   }
 
@@ -1112,12 +1140,11 @@ not touch the DOM, so the node tests can run them.
     if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
       var proto = el.tagName === "TEXTAREA" ? view.HTMLTextAreaElement : view.HTMLInputElement;
       var desc = proto && Object.getOwnPropertyDescriptor(proto.prototype, "value");
+      var previous = el.value;
       if (desc && desc.set) desc.set.call(el, text);
       else el.value = text;
+      if (el._valueTracker) el._valueTracker.setValue(previous);
       el.dispatchEvent(new view.Event("input", { bubbles: true }));
-      try {
-        el.dispatchEvent(new view.InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
-      } catch (err) { /* older InputEvent */ }
       return norm(readComposer(el)) === norm(text);
     }
     try { el.focus(); } catch (err2) { /* ignore */ }
@@ -1197,8 +1224,19 @@ not touch the DOM, so the node tests can run them.
     return items.join("\n") + "\n" + (record && record.blocked ? "blocked" : "ok");
   }
 
+  function itemKey(record) {
+    return ((record && record.items) || []).map(function (item) { return item.placeholder || ""; }).filter(Boolean).sort().join("|");
+  }
+
   function collapseKept(sends, record) {
     var list = (sends || []).slice();
+    var key = itemKey(record);
+    if (record && record.verified && key) {
+      list = list.filter(function (row) { return !(row.blocked && itemKey(row) === key); });
+    }
+    if (record && record.blocked && key && list.some(function (row) { return row.verified && itemKey(row) === key; })) {
+      return list.slice(0, 5);
+    }
     if (list[0] && list[0].blocked && record && record.blocked && keptFingerprint(list[0]) === keptFingerprint(record)) {
       var first = Object.assign({}, list[0]);
       first.repeat = (first.repeat || 1) + 1;
@@ -1207,7 +1245,7 @@ not touch the DOM, so the node tests can run them.
     }
     var next = Object.assign({ repeat: 1 }, record || {});
     list.unshift(next);
-    return list.slice(0, 12);
+    return list.slice(0, 5);
   }
 
   function scrubBody(body, pairs) {
@@ -1228,6 +1266,31 @@ not touch the DOM, so the node tests can run them.
     return next;
   }
 
+  function foldText(text) {
+    return norm(String(text || "")
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201c\u201d]/g, "\"")
+      .replace(/[`*#>]/g, ""));
+  }
+
+  function tagIds(text) {
+    var out = [];
+    var re = /([A-Za-z][A-Za-z0-9]*)_(\d+)/g;
+    var match;
+    while ((match = re.exec(String(text || "")))) out.push((match[1] + "_" + match[2]).toLowerCase());
+    return out;
+  }
+
+  function tagsSettled(readback, redacted) {
+    var want = tagIds(redacted);
+    var hay = foldText(readback).toLowerCase();
+    if (!want.length) return foldText(readback) === foldText(redacted);
+    for (var i = 0; i < want.length; i++) {
+      if (hay.indexOf(want[i]) < 0) return false;
+    }
+    return true;
+  }
+
   function decideComposerSend(input) {
     input = input || {};
     if (!input.enabled) return { action: "allow", reason: "off", verified: false, count: 0 };
@@ -1245,13 +1308,7 @@ not touch the DOM, so the node tests can run them.
     if (containsRaw(input.readback, pairs)) {
       return { action: "block", reason: "the text box still has the original details", verified: false, count: count };
     }
-    var readNorm = norm(input.readback);
-    var missing = false;
-    for (var i = 0; i < pairs.length; i++) {
-      var token = pairs[i].token;
-      if (token && norm(input.redacted).indexOf(token) >= 0 && readNorm.indexOf(token) < 0) missing = true;
-    }
-    if (missing || (norm(input.redacted) && readNorm !== norm(input.redacted) && readNorm.indexOf("[") < 0)) {
+    if (!tagsSettled(input.readback, input.redacted)) {
       return { action: "block", reason: "the text box did not take the placeholders", verified: false, count: count };
     }
     return { action: "allow", reason: "verified", verified: true, count: count, where: "composer" };
@@ -1297,9 +1354,11 @@ not touch the DOM, so the node tests can run them.
     var outgoing = String(input.outgoing || "");
     var valuesPresent = false;
     var placeholdersOk = items.length > 0;
+    var folded = foldText(outgoing).toLowerCase();
     for (var i = 0; i < items.length; i++) {
       if (items[i].value && items[i].value.length >= 2 && outgoing.indexOf(items[i].value) >= 0) valuesPresent = true;
-      if (!items[i].placeholder || outgoing.indexOf(items[i].placeholder) < 0) placeholdersOk = false;
+      var id = tagIds(items[i].placeholder);
+      if (!id.length || folded.indexOf(id[0]) < 0) placeholdersOk = false;
     }
     if (!items.length) {
       return { id: input.id || "", verified: false, blocked: false, outgoing: String(input.outgoing || ""), items: [] };
@@ -1361,6 +1420,7 @@ not touch the DOM, so the node tests can run them.
     containsRaw: containsRaw,
     shieldHostOk: shieldHostOk,
     shieldPosition: shieldPosition,
+    tagsSettled: tagsSettled,
     clampPlace: clampPlace,
     collapseKept: collapseKept,
     scrubBody: scrubBody,
@@ -1482,7 +1542,7 @@ not touch the DOM, so the node tests can run them.
       function settle() {
         RoboVeilComposer.writeComposer(composer, redacted);
         var readback = RoboVeilComposer.readComposer(composer);
-        var stuck = RoboVeilComposer.norm(readback) !== RoboVeilComposer.norm(redacted);
+        var stuck = !RoboVeilComposer.tagsSettled(readback, redacted);
         if (!stuck || Date.now() - started > 800) {
           return ask("confirm", { readback: readback, redacted: redacted });
         }
@@ -1503,19 +1563,60 @@ not touch the DOM, so the node tests can run them.
     });
   }
 
+  function prepared(ev, composer) {
+    if (!composer) return "block";
+    composer.setAttribute("data-rv-ask", "1");
+    document.dispatchEvent(new CustomEvent("roboveil-prepare"));
+    var decision = composer.getAttribute("data-rv-decision") || "block";
+    composer.removeAttribute("data-rv-ask");
+    composer.removeAttribute("data-rv-decision");
+    if (decision === "allow") {
+      var out = composer.getAttribute("data-rv-out");
+      composer.removeAttribute("data-rv-out");
+      if (out) {
+        RoboVeilComposer.writeComposer(composer, out);
+        var readback = RoboVeilComposer.readComposer(composer);
+        if (!RoboVeilComposer.tagsSettled(readback, out)) return "block";
+      }
+      pending = { phase: "verified", at: Date.now(), composerVerified: true };
+      if (ev && (ev.type === "click" || ev.type === "keydown")) document.dispatchEvent(new CustomEvent("roboveil-sent"));
+      return "allow";
+    }
+    return "block";
+  }
+
+  document.addEventListener("roboveil-apply", function () {
+    var el = document.querySelector("[data-rv-out]");
+    if (!el) return;
+    var out = el.getAttribute("data-rv-out");
+    el.removeAttribute("data-rv-out");
+    if (!out) return;
+    setTimeout(function () { RoboVeilComposer.writeComposer(el, out); }, 0);
+  });
+
+  document.addEventListener("pointerdown", function (ev) {
+    if (passComposer) return;
+    if (!RoboVeilComposer.isAiSendButton(ev.target)) return;
+    var composer = RoboVeilComposer.findComposer(document, ev.target);
+    prepared(ev, composer);
+  }, true);
+
   document.addEventListener("keydown", function (ev) {
     if (passComposer) return;
     if (ev.key !== "Enter" || ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
     var composer = RoboVeilComposer.findComposer(document, ev.target);
     if (!composer || !RoboVeilComposer.isAiComposer(composer)) return;
     if (ev.target !== composer && !(composer.contains && composer.contains(ev.target))) return;
+    if (prepared(ev, composer) === "allow") return;
     handleSend(ev, composer);
   }, true);
 
   document.addEventListener("click", function (ev) {
     if (passComposer) return;
     if (!RoboVeilComposer.isAiSendButton(ev.target)) return;
-    handleSend(ev, RoboVeilComposer.findComposer(document, ev.target));
+    var composer = RoboVeilComposer.findComposer(document, ev.target);
+    if (prepared(ev, composer) === "allow") return;
+    handleSend(ev, composer);
   }, true);
 
   window.addEventListener("message", function (ev) {

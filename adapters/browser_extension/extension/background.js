@@ -134,7 +134,7 @@ async function saveBook() {
   bookCipher = await RoboVeilBook.encrypt(book, bookKey);
   await RoboVeilApi.storageSet("local", localState());
   if (passphraseLock) {
-    await RoboVeilApi.storageSet("session", { unlockedKey: bookKey, sessionCount: sessionCount, sends: sends.slice(-12) });
+    await RoboVeilApi.storageSet("session", { unlockedKey: bookKey, sessionCount: sessionCount, sends: sends.slice(0, 5) });
   }
 }
 
@@ -310,8 +310,9 @@ function applyStyle(original, result) {
     }
     if (outgoing !== item.placeholder) redacted = redacted.split(item.placeholder).join(outgoing);
     item.outgoing = outgoing;
-    row.outgoing = style === "standin" && item.entityType !== "SECRET" ? (row.outgoing || outgoing) : row.outgoing || outgoing;
+    if (style === "standin" && item.entityType !== "SECRET" && outgoing && outgoing.charAt(0) !== "[") row.outgoing = outgoing;
   });
+  redacted = RoboVeilHints.aliasKnownNames(redacted, chat, hintLevel);
   return { redacted: redacted, counts: result.counts, added: result.added, items: items };
 }
 

@@ -108,7 +108,7 @@
       function settle() {
         RoboVeilComposer.writeComposer(composer, redacted);
         var readback = RoboVeilComposer.readComposer(composer);
-        var stuck = RoboVeilComposer.norm(readback) !== RoboVeilComposer.norm(redacted);
+        var stuck = !RoboVeilComposer.tagsSettled(readback, redacted);
         if (!stuck || Date.now() - started > 800) {
           return ask("confirm", { readback: readback, redacted: redacted });
         }
@@ -129,19 +129,60 @@
     });
   }
 
+  function prepared(ev, composer) {
+    if (!composer) return "block";
+    composer.setAttribute("data-rv-ask", "1");
+    document.dispatchEvent(new CustomEvent("roboveil-prepare"));
+    var decision = composer.getAttribute("data-rv-decision") || "block";
+    composer.removeAttribute("data-rv-ask");
+    composer.removeAttribute("data-rv-decision");
+    if (decision === "allow") {
+      var out = composer.getAttribute("data-rv-out");
+      composer.removeAttribute("data-rv-out");
+      if (out) {
+        RoboVeilComposer.writeComposer(composer, out);
+        var readback = RoboVeilComposer.readComposer(composer);
+        if (!RoboVeilComposer.tagsSettled(readback, out)) return "block";
+      }
+      pending = { phase: "verified", at: Date.now(), composerVerified: true };
+      if (ev && (ev.type === "click" || ev.type === "keydown")) document.dispatchEvent(new CustomEvent("roboveil-sent"));
+      return "allow";
+    }
+    return "block";
+  }
+
+  document.addEventListener("roboveil-apply", function () {
+    var el = document.querySelector("[data-rv-out]");
+    if (!el) return;
+    var out = el.getAttribute("data-rv-out");
+    el.removeAttribute("data-rv-out");
+    if (!out) return;
+    setTimeout(function () { RoboVeilComposer.writeComposer(el, out); }, 0);
+  });
+
+  document.addEventListener("pointerdown", function (ev) {
+    if (passComposer) return;
+    if (!RoboVeilComposer.isAiSendButton(ev.target)) return;
+    var composer = RoboVeilComposer.findComposer(document, ev.target);
+    prepared(ev, composer);
+  }, true);
+
   document.addEventListener("keydown", function (ev) {
     if (passComposer) return;
     if (ev.key !== "Enter" || ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
     var composer = RoboVeilComposer.findComposer(document, ev.target);
     if (!composer || !RoboVeilComposer.isAiComposer(composer)) return;
     if (ev.target !== composer && !(composer.contains && composer.contains(ev.target))) return;
+    if (prepared(ev, composer) === "allow") return;
     handleSend(ev, composer);
   }, true);
 
   document.addEventListener("click", function (ev) {
     if (passComposer) return;
     if (!RoboVeilComposer.isAiSendButton(ev.target)) return;
-    handleSend(ev, RoboVeilComposer.findComposer(document, ev.target));
+    var composer = RoboVeilComposer.findComposer(document, ev.target);
+    if (prepared(ev, composer) === "allow") return;
+    handleSend(ev, composer);
   }, true);
 
   window.addEventListener("message", function (ev) {

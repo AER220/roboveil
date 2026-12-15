@@ -104,6 +104,12 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return sum % 10 === 0;
   }
 
+  function trimEdge(text, start, end) {
+    var edge = /["'`()\[\]{},.;]/;
+    while (end > start && edge.test(String(text || "").charAt(end - 1))) end -= 1;
+    return end;
+  }
+
   function pushMatch(spans, start, end, entityType, provider) {
     if (end <= start) return;
     var span = {
@@ -323,6 +329,11 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       if (!nameTokensOk([match[1], match[2]])) continue;
       pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
     }
+    var beside = /([A-Z][a-z'’-]{2,20})\s+([A-Z][a-z'’-]{2,30})(?=[^\n]{0,60}(?:@|\+\d))/g
+    while ((match = beside.exec(text))) {
+      if (!nameTokensOk([match[1], match[2]])) continue;
+      pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
+    }
     var lines = text.split("\n");
     var flags = lines.map(function (line) {
       return /@/.test(line) || /,\s*[A-Z]{2}\s+\d{5}/.test(line) || /(?:\+?\d[\d\s().-]{7,}\d)/.test(line);
@@ -344,11 +355,30 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
   }
 
   function addressSpans(text, spans) {
-    var postal = /\b(?:[A-Z][A-Za-z0-9.'-]*\s+){0,4}[A-Z][A-Za-z.'-]+,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g;
+    var suffix = "terrace|ter|street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|court|ct|place|pl|highway|hwy|parkway|pkwy|circle|cir";
+    var streetRe = new RegExp("\\b\\d{1,6}\\s+(?:[A-Za-z0-9][A-Za-z0-9'.-]*\\s+){0,5}(?:" + suffix + ")\\b(?:\\s*,?\\s*(?:apt|apartment|suite|ste|unit|#)\\s*[A-Za-z0-9-]+)?", "gi");
+    var postalRe = /\b[A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+)?,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g;
+    var streets = [];
+    var postals = [];
     var match;
-    while ((match = postal.exec(text))) {
-      pushMatch(spans, match.index, match.index + match[0].length, "US_ADDRESS");
-    }
+    while ((match = streetRe.exec(text))) streets.push({ start: match.index, end: match.index + match[0].length });
+    while ((match = postalRe.exec(text))) postals.push({ start: match.index, end: match.index + match[0].length, used: false });
+    streets.forEach(function (street) {
+      var postal = null;
+      for (var i = 0; i < postals.length; i++) {
+        if (postals[i].used) continue;
+        if (postals[i].start < street.end || postals[i].start > street.end + 3) continue;
+        if (!/^[\s,]*$/.test(text.slice(street.end, postals[i].start))) continue;
+        postal = postals[i];
+      }
+      if (postal) {
+        postal.used = true;
+        pushMatch(spans, street.start, postal.end, "US_ADDRESS");
+      } else pushMatch(spans, street.start, street.end, "US_ADDRESS");
+    });
+    postals.forEach(function (postal) {
+      if (!postal.used) pushMatch(spans, postal.start, postal.end, "US_ADDRESS");
+    });
   }
 
   function ssnOk(digits) {
@@ -490,16 +520,16 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     while ((match = ip.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "IP_ADDRESS");
     var gps = /\b-?\d{1,3}\.\d{3,},\s*-?\d{1,3}\.\d{3,}\b/g;
     while ((match = gps.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "GPS");
-    var url = /\b(?:https?:\/\/)?(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9-]+\.)+(?:local|internal|corp))(?::\d+)?(?:\/[^\s]*)?/gi;
+    var url = /\b(?:https?:\/\/)?(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9-]+\.)+(?:local|internal|corp))(?::\d+)?(?:\/[^\s"'`<>()\[\]{},]*)?/gi;
     while ((match = url.exec(text))) {
       var host = match[0];
       if (/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host) || /localhost|\.local|\.internal|\.corp/i.test(host)) {
         pushMatch(spans, match.index, match.index + match[0].length, "PRIVATE_URL");
       }
     }
-    addSecret(text, spans, /\b(?:postgres|mongodb|mysql):\/\/[^\s]+/gi, "Database URL");
+    addSecret(text, spans, /\b(?:postgres|mongodb|mysql):\/\/[^\s"'`<>()\[\]{},]+/gi, "Database URL");
     cue(/cvv|cvc|security\s+code/gi, /\b(\d{3,4})\b/, "CVV");
-    var meet = /https?:\/\/(?:[\w.-]+\.)?(?:zoom\.us|teams\.microsoft\.com|meet\.google\.com)\/[^\s]+/gi;
+    var meet = /https?:\/\/(?:[\w.-]+\.)?(?:zoom\.us|teams\.microsoft\.com|meet\.google\.com)\/[^\s"'`<>()\[\]{},]+/gi;
     while ((match = meet.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "MEETING");
   }
 
@@ -533,19 +563,17 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     phoneSpans(text, spans);
     expirySpans(text, spans);
     idSpans(text, spans);
-    collectRegex(
-      text,
-      /\b\d{1,6}\s+(?:[A-Za-z][A-Za-z'.]*\s+){1,3}(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|court|ct|place|pl)\b/gi,
-      "US_ADDRESS",
-      spans,
-      false
-    );
     cardSpans(text, spans);
     nameSpans(text, spans);
     addressSpans(text, spans);
     healthSpans(text, spans);
     secretSpans(text, spans);
     customSpans(text, spans, words);
+    spans.forEach(function (sp) {
+      if (sp.entity_type === "SECRET" || sp.entity_type === "PRIVATE_URL" || sp.entity_type === "MEETING" || sp.entity_type === "CONNECTION") {
+        sp.end = trimEdge(text, sp.start, sp.end);
+      }
+    });
     return mergeSpans(spans);
   }
 

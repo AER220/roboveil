@@ -154,12 +154,11 @@ not touch the DOM, so the node tests can run them.
     if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
       var proto = el.tagName === "TEXTAREA" ? view.HTMLTextAreaElement : view.HTMLInputElement;
       var desc = proto && Object.getOwnPropertyDescriptor(proto.prototype, "value");
+      var previous = el.value;
       if (desc && desc.set) desc.set.call(el, text);
       else el.value = text;
+      if (el._valueTracker) el._valueTracker.setValue(previous);
       el.dispatchEvent(new view.Event("input", { bubbles: true }));
-      try {
-        el.dispatchEvent(new view.InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
-      } catch (err) { /* older InputEvent */ }
       return norm(readComposer(el)) === norm(text);
     }
     try { el.focus(); } catch (err2) { /* ignore */ }
@@ -239,8 +238,19 @@ not touch the DOM, so the node tests can run them.
     return items.join("\n") + "\n" + (record && record.blocked ? "blocked" : "ok");
   }
 
+  function itemKey(record) {
+    return ((record && record.items) || []).map(function (item) { return item.placeholder || ""; }).filter(Boolean).sort().join("|");
+  }
+
   function collapseKept(sends, record) {
     var list = (sends || []).slice();
+    var key = itemKey(record);
+    if (record && record.verified && key) {
+      list = list.filter(function (row) { return !(row.blocked && itemKey(row) === key); });
+    }
+    if (record && record.blocked && key && list.some(function (row) { return row.verified && itemKey(row) === key; })) {
+      return list.slice(0, 5);
+    }
     if (list[0] && list[0].blocked && record && record.blocked && keptFingerprint(list[0]) === keptFingerprint(record)) {
       var first = Object.assign({}, list[0]);
       first.repeat = (first.repeat || 1) + 1;
@@ -249,7 +259,7 @@ not touch the DOM, so the node tests can run them.
     }
     var next = Object.assign({ repeat: 1 }, record || {});
     list.unshift(next);
-    return list.slice(0, 12);
+    return list.slice(0, 5);
   }
 
   function scrubBody(body, pairs) {
@@ -270,6 +280,31 @@ not touch the DOM, so the node tests can run them.
     return next;
   }
 
+  function foldText(text) {
+    return norm(String(text || "")
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201c\u201d]/g, "\"")
+      .replace(/[`*#>]/g, ""));
+  }
+
+  function tagIds(text) {
+    var out = [];
+    var re = /([A-Za-z][A-Za-z0-9]*)_(\d+)/g;
+    var match;
+    while ((match = re.exec(String(text || "")))) out.push((match[1] + "_" + match[2]).toLowerCase());
+    return out;
+  }
+
+  function tagsSettled(readback, redacted) {
+    var want = tagIds(redacted);
+    var hay = foldText(readback).toLowerCase();
+    if (!want.length) return foldText(readback) === foldText(redacted);
+    for (var i = 0; i < want.length; i++) {
+      if (hay.indexOf(want[i]) < 0) return false;
+    }
+    return true;
+  }
+
   function decideComposerSend(input) {
     input = input || {};
     if (!input.enabled) return { action: "allow", reason: "off", verified: false, count: 0 };
@@ -287,13 +322,7 @@ not touch the DOM, so the node tests can run them.
     if (containsRaw(input.readback, pairs)) {
       return { action: "block", reason: "the text box still has the original details", verified: false, count: count };
     }
-    var readNorm = norm(input.readback);
-    var missing = false;
-    for (var i = 0; i < pairs.length; i++) {
-      var token = pairs[i].token;
-      if (token && norm(input.redacted).indexOf(token) >= 0 && readNorm.indexOf(token) < 0) missing = true;
-    }
-    if (missing || (norm(input.redacted) && readNorm !== norm(input.redacted) && readNorm.indexOf("[") < 0)) {
+    if (!tagsSettled(input.readback, input.redacted)) {
       return { action: "block", reason: "the text box did not take the placeholders", verified: false, count: count };
     }
     return { action: "allow", reason: "verified", verified: true, count: count, where: "composer" };
@@ -339,9 +368,11 @@ not touch the DOM, so the node tests can run them.
     var outgoing = String(input.outgoing || "");
     var valuesPresent = false;
     var placeholdersOk = items.length > 0;
+    var folded = foldText(outgoing).toLowerCase();
     for (var i = 0; i < items.length; i++) {
       if (items[i].value && items[i].value.length >= 2 && outgoing.indexOf(items[i].value) >= 0) valuesPresent = true;
-      if (!items[i].placeholder || outgoing.indexOf(items[i].placeholder) < 0) placeholdersOk = false;
+      var id = tagIds(items[i].placeholder);
+      if (!id.length || folded.indexOf(id[0]) < 0) placeholdersOk = false;
     }
     if (!items.length) {
       return { id: input.id || "", verified: false, blocked: false, outgoing: String(input.outgoing || ""), items: [] };
@@ -403,6 +434,7 @@ not touch the DOM, so the node tests can run them.
     containsRaw: containsRaw,
     shieldHostOk: shieldHostOk,
     shieldPosition: shieldPosition,
+    tagsSettled: tagsSettled,
     clampPlace: clampPlace,
     collapseKept: collapseKept,
     scrubBody: scrubBody,

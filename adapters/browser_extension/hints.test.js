@@ -41,6 +41,20 @@ test("hints use only safe words from the message", () => {
   assert.equal(hints.formatTag("[Person_1]", person, "off"), "[Person_1]");
 });
 
+test("relationship hints include landlord and me", () => {
+  const landlord = "to my landlord Robert King at 742 Evergreen Terrace, Springfield, IL 62704";
+  assert.equal(hints.derive({ entityType: "PERSON", value: "Robert King", text: landlord, level: "light" }), "landlord");
+  assert.equal(hints.derive({ entityType: "PERSON", value: "Jane Doe", text: "from me, Jane Doe", level: "light" }), "me");
+  assert.equal(hints.derive({ entityType: "PERSON", value: "Jane Doe", text: "I am Jane Doe", level: "light" }), "me");
+  assert.equal(hints.derive({ entityType: "PERSON", value: "Jane Doe", text: "Thanks\nJane Doe", level: "light" }), "me");
+  const book = { byReal: { "PERSON\nDaniel Brooks": { type: "PERSON", value: "Daniel Brooks", token: "[Person_1]", hint: "boss" } } };
+  const again = hints.aliasKnownNames("Brooks wants the report Friday. Tell Daniel I'm late.", book, "light");
+  assert.equal(again.includes("Brooks"), false);
+  assert.equal(again.includes("Daniel"), false);
+  assert.equal((again.match(/Person_1/g) || []).length, 2);
+  assert.equal(again.includes("Friday"), true);
+});
+
 test("the hidden list shows the tag in smart mode and the stand-in only in stand-in mode", () => {
   const item = {
     entityType: "PERSON",

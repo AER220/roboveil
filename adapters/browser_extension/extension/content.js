@@ -87,6 +87,86 @@
     return RoboVeilApi.sendMessage({ type: "recordKept", record: record }).then(refresh);
   }
 
+  var prepared = null;
+  var masked = [];
+  var prepSeq = 0;
+  var applying = false;
+  var warmTimer = 0;
+
+  function warm(text) {
+    var seq = ++prepSeq;
+    RoboVeilApi.sendMessage({ type: "redact", texts: [text || ""], host: location.host, chat: chatKey() }).then(function (res) {
+      if (seq !== prepSeq || !res || !res.ok) return;
+      var result = (res.results && res.results[0]) || { redacted: text || "", items: [], added: 0 };
+      var same = prepared && RoboVeilComposer.norm(text) === RoboVeilComposer.norm(prepared.redacted);
+      var source = same ? prepared.source : (text || "");
+      prepared = {
+        text: text || "",
+        source: source,
+        redacted: result.redacted,
+        items: same ? prepared.items : (result.items || []),
+        added: result.added || (result.items || []).length,
+        enabled: res.enabled !== false
+      };
+      lastJob = { original: prepared.text, redacted: prepared.redacted, items: prepared.items };
+      if (res.screenMap || res.map) lastMap = res.screenMap || res.map;
+      (prepared.items || []).forEach(function (item) {
+        var value = item.value || "";
+        var tag = item.outgoing || item.placeholder || "";
+        if (value.length < 4 || !tag) return;
+        if (!masked.some(function (row) { return row.value === value; })) masked.push({ value: value, tag: tag });
+      });
+      document.documentElement.setAttribute("data-rv-prepared", "1");
+      var el = RoboVeilComposer.findComposer(document, document.activeElement);
+      if (!el || RoboVeilComposer.norm(RoboVeilComposer.readComposer(el)) !== RoboVeilComposer.norm(prepared.text)) return;
+      if (!(prepared.added || (prepared.items || []).length) || prepared.enabled === false) return;
+      el.setAttribute("data-rv-out", prepared.redacted);
+      document.dispatchEvent(new CustomEvent("roboveil-apply"));
+    });
+  }
+
+  document.addEventListener("input", function (ev) {
+    if (applying) return;
+    var composer = RoboVeilComposer.findComposer(document, ev.target);
+    if (!composer || !RoboVeilComposer.isAiComposer(composer)) return;
+    var text = RoboVeilComposer.readComposer(composer);
+    if (prepared && RoboVeilComposer.norm(text) === RoboVeilComposer.norm(prepared.redacted)) return;
+    document.documentElement.setAttribute("data-rv-prepared", "0");
+    clearTimeout(warmTimer);
+    warmTimer = setTimeout(function () { warm(text); }, 80);
+  }, true);
+
+  document.addEventListener("roboveil-prepare", function () {
+    var el = document.querySelector("[data-rv-ask='1']");
+    if (!el) return;
+    var text = RoboVeilComposer.readComposer(el);
+    if (prepared && RoboVeilComposer.norm(prepared.redacted) === RoboVeilComposer.norm(text)) {
+      el.setAttribute("data-rv-decision", "allow");
+      return;
+    }
+    if (!prepared || RoboVeilComposer.norm(prepared.text) !== RoboVeilComposer.norm(text)) {
+      el.setAttribute("data-rv-decision", "block");
+      return;
+    }
+    if (prepared.enabled === false || !(prepared.added || (prepared.items || []).length)) {
+      el.setAttribute("data-rv-decision", "allow");
+      return;
+    }
+    el.setAttribute("data-rv-out", prepared.redacted);
+    el.setAttribute("data-rv-decision", "allow");
+  });
+
+  document.addEventListener("roboveil-sent", function () {
+    if (!prepared || !(prepared.items || []).length) return;
+    (prepared.items || []).forEach(function (item) {
+      var value = item.value || "";
+      var tag = item.outgoing || item.placeholder || "";
+      if (value.length < 4 || !tag) return;
+      if (!masked.some(function (row) { return row.value === value; })) masked.push({ value: value, tag: tag });
+    });
+    record(prepared, true, "verified");
+  });
+
   window.addEventListener("message", function (ev) {
     if (ev.source !== window || !ev.data || ev.data.source !== "roboveil-page") return;
     var data = ev.data;
@@ -258,6 +338,39 @@
     if (textNode.parentNode) textNode.parentNode.replaceChild(frag, textNode);
   }
 
+  function maskEcho() {
+    if (!document.body) return;
+    var source = prepared && prepared.source;
+    if (!prepared || !source || source === prepared.redacted) {
+      source = "";
+    }
+    var want = source ? RoboVeilComposer.norm(source) : "";
+    var best = null;
+    document.querySelectorAll("p, li, div, span").forEach(function (el) {
+      if (!el.closest || el.closest("textarea, input, #prompt-textarea, #roboveil-root, [data-roboveil-keep], [contenteditable='true']")) return;
+      if (!want || RoboVeilComposer.norm(el.innerText || "") !== want) return;
+      best = el;
+    });
+    if (best) best.textContent = prepared.redacted;
+    masked.forEach(function (item) {
+      var value = item.value || "";
+      var tag = item.tag || "";
+      if (value.length < 4 || !tag) return;
+      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      var found = [];
+      var node;
+      while ((node = walker.nextNode())) {
+        if (!node.nodeValue || node.nodeValue.indexOf(value) < 0) continue;
+        var el = node.parentElement;
+        if (!el || !el.closest || el.closest("textarea, input, #prompt-textarea, #roboveil-root, [data-roboveil-keep], [contenteditable='true']")) continue;
+        found.push(node);
+      }
+      found.forEach(function (node) {
+        node.nodeValue = node.nodeValue.split(value).join(tag);
+      });
+    });
+  }
+
   function decorateRoot(root) {
     if (!root || !lastMap) return;
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -376,6 +489,7 @@
         scheduled = false;
         painting = true;
         try {
+          maskEcho();
           redrawScreen();
         } finally {
           painting = false;

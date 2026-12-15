@@ -261,6 +261,7 @@
     bookBox.appendChild(importFile);
     var list = el("div", "sends");
     var recent = el("details", "recent");
+    recent.open = true;
     recent.appendChild(el("summary", "", "Recent sends"));
     recent.appendChild(list);
     var tools = el("div", "row");
@@ -276,10 +277,18 @@
     card.appendChild(helpBox);
     card.appendChild(protect);
     card.appendChild(swapRow);
+    var filterRow = el("div", "mode");
+    var chatFilter = el("button", "modebtn on", "This chat");
+    chatFilter.type = "button";
+    chatFilter.id = "rv-filter-chat";
+    var allFilter = el("button", "modebtn", "All");
+    allFilter.type = "button";
+    allFilter.id = "rv-filter-all";
+    filterRow.appendChild(chatFilter);
+    filterRow.appendChild(allFilter);
     card.appendChild(modeRow);
     card.appendChild(modeTip);
-    card.appendChild(hintRow);
-    card.appendChild(copyRow);
+    card.appendChild(filterRow);
     var words = el("details", "words");
     var summary = el("summary", "", "Custom words");
     var company = el("input", "term");
@@ -303,17 +312,24 @@
     words.appendChild(project);
     words.appendChild(customBox);
     words.appendChild(saveWords);
+    var settings = el("details", "words");
+    settings.appendChild(el("summary", "", "Settings"));
+    settings.appendChild(hintRow);
+    settings.appendChild(copyRow);
+    settings.appendChild(words);
+    settings.appendChild(exportBtn);
+    settings.appendChild(importBtn);
+    settings.appendChild(importFile);
     card.appendChild(hiddenBox);
-    card.appendChild(bookBox);
     card.appendChild(tools);
     card.appendChild(recent);
-    card.appendChild(words);
+    card.appendChild(settings);
     shadow.appendChild(pill);
     shadow.appendChild(tab);
     shadow.appendChild(card);
     (parent || document.documentElement).appendChild(host);
 
-    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "smart", hintLevel: "light", copyReal: true, help: false, confirmSend: false, count: 0, sends: [], hidden: [], revealed: {} };
+    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "smart", hintLevel: "light", copyReal: true, listScope: "chat", menuId: "", help: false, confirmSend: false, count: 0, sends: [], hidden: [], book: [], revealed: {} };
     var place = { x: null, y: null, docked: false };
     var dragging = false;
 
@@ -363,42 +379,18 @@
       copyInput.checked = state.copyReal !== false;
       hintRow.style.display = state.style === "standin" ? "none" : "flex";
       helpBox.hidden = !state.help;
-      bookList.textContent = "";
-      var query = (bookSearch.value || "").toLowerCase();
-      (state.book || []).filter(function (item) {
-        var blob = ((item.outgoing || "") + " " + (item.placeholder || "") + " " + (item.hint || "") + " " + (item.entityType || "")).toLowerCase();
-        return !query || blob.indexOf(query) >= 0;
-      }).forEach(function (item) {
-        var row = el("div", "hrow");
-        row.appendChild(el("span", "chip " + chipClass(item.entityType), item.placeholder || item.outgoing || ""));
-        var hintInput = el("input", "term");
-        hintInput.value = item.hint || "";
-        hintInput.setAttribute("aria-label", "Hint for " + (item.placeholder || "tag"));
-        hintInput.addEventListener("change", function () {
-          if (handlers && handlers.onHint) handlers.onHint(item.id, hintInput.value);
-        });
-        var eye = el("button", "tiny", state.revealed[item.id] ? (item.value || "") : "Show");
-        eye.type = "button";
-        eye.addEventListener("click", function () {
-          state.revealed[item.id] = !state.revealed[item.id];
-          paint();
-        });
-        var forget = el("button", "tiny", "Forget");
-        forget.type = "button";
-        forget.title = "Old chats will then show the tag.";
-        forget.addEventListener("click", function () {
-          if (handlers && handlers.onForget) handlers.onForget(item.id);
-        });
-        row.appendChild(hintInput);
-        row.appendChild(eye);
-        row.appendChild(forget);
-        bookList.appendChild(row);
-      });
+      chatFilter.className = "modebtn" + (state.listScope !== "all" ? " on" : "");
+      allFilter.className = "modebtn" + (state.listScope === "all" ? " on" : "");
       hiddenBox.textContent = "";
       hiddenBox.appendChild(el("h3", "", "Hidden in this chat"));
       if (!state.hidden.length) hiddenBox.appendChild(el("p", "empty", "Nothing hidden yet."));
       var groups = {};
-      state.hidden.forEach(function (item) {
+      var source = state.listScope === "all" ? (state.book || []) : (state.hidden || []);
+      var query = (bookSearch.value || "").toLowerCase();
+      source.filter(function (item) {
+        var blob = ((item.placeholder || "") + " " + (item.hint || "") + " " + (item.standin || "") + " " + (item.entityType || "")).toLowerCase();
+        return !query || blob.indexOf(query) >= 0;
+      }).forEach(function (item) {
         var key = RoboVeilHints.groupLabel(item.entityType);
         if (!groups[key]) groups[key] = [];
         groups[key].push(item);
@@ -420,9 +412,32 @@
             state.revealed[id] = !state.revealed[id];
             paint();
           });
-          if (item.note) row.appendChild(el("span", "hint", item.note));
+          if (item.note && state.style === "standin") row.appendChild(el("span", "hint", item.note));
           row.appendChild(chip);
-          row.appendChild(eye);
+          var more = el("button", "tiny", "More");
+          more.type = "button";
+          more.addEventListener("click", function () {
+            state.menuId = state.menuId === item.id ? "" : item.id;
+            paint();
+          });
+          row.appendChild(more);
+          if (state.menuId === item.id) {
+            var show = el("button", "tiny", state.revealed[item.id] ? "Hide" : "Show");
+            show.type = "button";
+            show.addEventListener("click", function () {
+              state.revealed[item.id] = !state.revealed[item.id];
+              paint();
+            });
+            var forget = el("button", "tiny", "Forget");
+            forget.type = "button";
+            forget.title = "Old chats will then show the tag.";
+            forget.addEventListener("click", function () {
+              if (handlers && handlers.onForget) handlers.onForget(item.id);
+            });
+            row.appendChild(show);
+            if (state.revealed[item.id]) row.appendChild(el("span", "", item.value || ""));
+            row.appendChild(forget);
+          }
           group.appendChild(row);
         });
         hiddenBox.appendChild(group);
@@ -432,15 +447,16 @@
         list.appendChild(el("p", "empty", "Nothing held back yet. Send a message and the swap shows up here."));
         return;
       }
-      state.sends.forEach(function (send, index) {
+      state.sends.slice(0, 5).forEach(function (send, index) {
         var block = el("div", "send");
-        var status = el("div", "status " + (send.verified ? "ok" : (send.blocked ? "bad" : "")));
+        var stopped = !send.verified && send.blocked;
+        var status = el("div", "status " + (send.verified ? "ok" : (stopped ? "bad" : "")));
         if (send.verified) status.appendChild(check());
-        var label = send.verified ? "Verified" : (send.blocked ? "Stopped, nothing sent" : "Nothing held back");
-        if (send.blocked && send.repeat > 1) label += " · " + send.repeat + " tries";
-        status.title = send.reason || (send.blocked ? "The text box still had the original details, so nothing was sent." : "");
+        var label = send.verified ? "Verified" : (stopped ? "Stopped, nothing sent" : "Nothing held back");
+        if (stopped && send.repeat > 1) label += " · " + send.repeat + " tries";
+        status.title = send.reason || "";
         status.appendChild(document.createTextNode(label));
-        if (send.blocked) block.appendChild(el("p", "hint", send.reason || "The text box still had the original details, so nothing was sent."));
+        if (stopped && send.reason) block.appendChild(el("p", "hint", send.reason));
         block.appendChild(status);
         var cols = el("div", "cols");
         var left = el("div", "col");
@@ -579,6 +595,8 @@
       paint();
       if (handlers && handlers.onStyle) handlers.onStyle("standin");
     });
+    chatFilter.addEventListener("click", function () { state.listScope = "chat"; paint(); });
+    allFilter.addEventListener("click", function () { state.listScope = "all"; paint(); });
     copyInput.addEventListener("change", function () {
       state.copyReal = copyInput.checked;
       if (handlers && handlers.onCopy) handlers.onCopy(state.copyReal);

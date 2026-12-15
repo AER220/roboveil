@@ -228,6 +228,12 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return sum % 10 === 0;
   }
 
+  function trimEdge(text, start, end) {
+    var edge = /["'`()\[\]{},.;]/;
+    while (end > start && edge.test(String(text || "").charAt(end - 1))) end -= 1;
+    return end;
+  }
+
   function pushMatch(spans, start, end, entityType, provider) {
     if (end <= start) return;
     var span = {
@@ -447,6 +453,11 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       if (!nameTokensOk([match[1], match[2]])) continue;
       pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
     }
+    var beside = /([A-Z][a-z'’-]{2,20})\s+([A-Z][a-z'’-]{2,30})(?=[^\n]{0,60}(?:@|\+\d))/g
+    while ((match = beside.exec(text))) {
+      if (!nameTokensOk([match[1], match[2]])) continue;
+      pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
+    }
     var lines = text.split("\n");
     var flags = lines.map(function (line) {
       return /@/.test(line) || /,\s*[A-Z]{2}\s+\d{5}/.test(line) || /(?:\+?\d[\d\s().-]{7,}\d)/.test(line);
@@ -468,11 +479,30 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
   }
 
   function addressSpans(text, spans) {
-    var postal = /\b(?:[A-Z][A-Za-z0-9.'-]*\s+){0,4}[A-Z][A-Za-z.'-]+,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g;
+    var suffix = "terrace|ter|street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|court|ct|place|pl|highway|hwy|parkway|pkwy|circle|cir";
+    var streetRe = new RegExp("\\b\\d{1,6}\\s+(?:[A-Za-z0-9][A-Za-z0-9'.-]*\\s+){0,5}(?:" + suffix + ")\\b(?:\\s*,?\\s*(?:apt|apartment|suite|ste|unit|#)\\s*[A-Za-z0-9-]+)?", "gi");
+    var postalRe = /\b[A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+)?,\s*[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g;
+    var streets = [];
+    var postals = [];
     var match;
-    while ((match = postal.exec(text))) {
-      pushMatch(spans, match.index, match.index + match[0].length, "US_ADDRESS");
-    }
+    while ((match = streetRe.exec(text))) streets.push({ start: match.index, end: match.index + match[0].length });
+    while ((match = postalRe.exec(text))) postals.push({ start: match.index, end: match.index + match[0].length, used: false });
+    streets.forEach(function (street) {
+      var postal = null;
+      for (var i = 0; i < postals.length; i++) {
+        if (postals[i].used) continue;
+        if (postals[i].start < street.end || postals[i].start > street.end + 3) continue;
+        if (!/^[\s,]*$/.test(text.slice(street.end, postals[i].start))) continue;
+        postal = postals[i];
+      }
+      if (postal) {
+        postal.used = true;
+        pushMatch(spans, street.start, postal.end, "US_ADDRESS");
+      } else pushMatch(spans, street.start, street.end, "US_ADDRESS");
+    });
+    postals.forEach(function (postal) {
+      if (!postal.used) pushMatch(spans, postal.start, postal.end, "US_ADDRESS");
+    });
   }
 
   function ssnOk(digits) {
@@ -614,16 +644,16 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     while ((match = ip.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "IP_ADDRESS");
     var gps = /\b-?\d{1,3}\.\d{3,},\s*-?\d{1,3}\.\d{3,}\b/g;
     while ((match = gps.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "GPS");
-    var url = /\b(?:https?:\/\/)?(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9-]+\.)+(?:local|internal|corp))(?::\d+)?(?:\/[^\s]*)?/gi;
+    var url = /\b(?:https?:\/\/)?(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|(?:[a-z0-9-]+\.)+(?:local|internal|corp))(?::\d+)?(?:\/[^\s"'`<>()\[\]{},]*)?/gi;
     while ((match = url.exec(text))) {
       var host = match[0];
       if (/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host) || /localhost|\.local|\.internal|\.corp/i.test(host)) {
         pushMatch(spans, match.index, match.index + match[0].length, "PRIVATE_URL");
       }
     }
-    addSecret(text, spans, /\b(?:postgres|mongodb|mysql):\/\/[^\s]+/gi, "Database URL");
+    addSecret(text, spans, /\b(?:postgres|mongodb|mysql):\/\/[^\s"'`<>()\[\]{},]+/gi, "Database URL");
     cue(/cvv|cvc|security\s+code/gi, /\b(\d{3,4})\b/, "CVV");
-    var meet = /https?:\/\/(?:[\w.-]+\.)?(?:zoom\.us|teams\.microsoft\.com|meet\.google\.com)\/[^\s]+/gi;
+    var meet = /https?:\/\/(?:[\w.-]+\.)?(?:zoom\.us|teams\.microsoft\.com|meet\.google\.com)\/[^\s"'`<>()\[\]{},]+/gi;
     while ((match = meet.exec(text))) pushMatch(spans, match.index, match.index + match[0].length, "MEETING");
   }
 
@@ -657,19 +687,17 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     phoneSpans(text, spans);
     expirySpans(text, spans);
     idSpans(text, spans);
-    collectRegex(
-      text,
-      /\b\d{1,6}\s+(?:[A-Za-z][A-Za-z'.]*\s+){1,3}(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|way|court|ct|place|pl)\b/gi,
-      "US_ADDRESS",
-      spans,
-      false
-    );
     cardSpans(text, spans);
     nameSpans(text, spans);
     addressSpans(text, spans);
     healthSpans(text, spans);
     secretSpans(text, spans);
     customSpans(text, spans, words);
+    spans.forEach(function (sp) {
+      if (sp.entity_type === "SECRET" || sp.entity_type === "PRIVATE_URL" || sp.entity_type === "MEETING" || sp.entity_type === "CONNECTION") {
+        sp.end = trimEdge(text, sp.start, sp.end);
+      }
+    });
     return mergeSpans(spans);
   }
 
@@ -1053,7 +1081,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
   if (typeof document === "undefined" && typeof module !== "undefined" && module.exports) module.exports = api;
   root.RoboVeilHints = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
-  var REL = ["cousin", "mom", "dad", "mother", "father", "brother", "sister", "wife", "husband", "boss", "manager", "coworker", "friend", "client", "doctor", "professor", "teacher"];
+  var REL = ["landlord", "tenant", "roommate", "neighbor", "partner", "girlfriend", "boyfriend", "cousin", "mom", "dad", "mother", "father", "brother", "sister", "wife", "husband", "son", "daughter", "uncle", "aunt", "grandma", "grandpa", "nephew", "niece", "boss", "manager", "coworker", "colleague", "friend", "client", "doctor", "professor", "teacher", "lawyer", "accountant", "pastor", "coach", "assistant", "ceo", "hr"];
   var FREE = { gmail: "Gmail", yahoo: "Yahoo", outlook: "Outlook", hotmail: "Hotmail", icloud: "iCloud", aol: "AOL", proton: "Proton", protonmail: "Proton" };
   var CODES = {
     "1": "US", "20": "Egypt", "27": "South Africa", "33": "France", "34": "Spain", "39": "Italy",
@@ -1100,7 +1128,10 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       }
     });
     if (found && foundAt >= 0) return found;
-    if (/\b(?:my name is|i am|i'm|this is)\b/.test(low)) return "me";
+    if (/\b(?:my name is|i am|i'm|this is)\b/.test(low) || /\bme\b/.test(low)) return "me";
+    var full = String(text || "");
+    var nameAt = full.toLowerCase().indexOf(String(value || "").toLowerCase());
+    if (nameAt >= 0 && nameAt + String(value || "").length >= full.trim().length - 1) return "me";
     return "";
   }
 
@@ -1240,13 +1271,37 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return names[type] || "Other";
   }
 
+  function aliasKnownNames(text, book, level) {
+    var people = [];
+    Object.keys((book && book.byReal) || {}).forEach(function (id) {
+      var row = book.byReal[id];
+      if (!row || row.type !== "PERSON" || !row.value || !row.token) return;
+      people.push({ parts: String(row.value).trim().split(/\s+/), token: row.token, hint: row.hint || "" });
+    });
+    if (!people.length) return String(text || "");
+    return String(text || "").replace(/\b([A-Z][a-z'’-]{2,30})\b/g, function (word, _w, offset, source) {
+      var open = source.lastIndexOf("[", offset);
+      var close = source.lastIndexOf("]", offset);
+      if (open > close) return word;
+      var hits = {};
+      people.forEach(function (person) {
+        for (var i = 0; i < person.parts.length; i++) {
+          if (person.parts[i].toLowerCase() === word.toLowerCase()) hits[person.token] = person;
+        }
+      });
+      var keys = Object.keys(hits);
+      if (keys.length !== 1) return word;
+      return formatTag(hits[keys[0]].token, hits[keys[0]].hint, level || "light");
+    });
+  }
+
   function shownToAi(item, style, level) {
     item = item || {};
     if (style === "standin" && item.entityType !== "SECRET" && item.standin) return item.standin;
     return formatTag(item.placeholder || item.token || "", item.hint, level || "light");
   }
 
-  return { derive: derive, formatTag: formatTag, clean: clean, groupLabel: groupLabel, shownToAi: shownToAi };
+  return { derive: derive, formatTag: formatTag, clean: clean, groupLabel: groupLabel, shownToAi: shownToAi, aliasKnownNames: aliasKnownNames };
 });
 
 /* standin.js */
@@ -1968,12 +2023,11 @@ not touch the DOM, so the node tests can run them.
     if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
       var proto = el.tagName === "TEXTAREA" ? view.HTMLTextAreaElement : view.HTMLInputElement;
       var desc = proto && Object.getOwnPropertyDescriptor(proto.prototype, "value");
+      var previous = el.value;
       if (desc && desc.set) desc.set.call(el, text);
       else el.value = text;
+      if (el._valueTracker) el._valueTracker.setValue(previous);
       el.dispatchEvent(new view.Event("input", { bubbles: true }));
-      try {
-        el.dispatchEvent(new view.InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
-      } catch (err) { /* older InputEvent */ }
       return norm(readComposer(el)) === norm(text);
     }
     try { el.focus(); } catch (err2) { /* ignore */ }
@@ -2053,8 +2107,19 @@ not touch the DOM, so the node tests can run them.
     return items.join("\n") + "\n" + (record && record.blocked ? "blocked" : "ok");
   }
 
+  function itemKey(record) {
+    return ((record && record.items) || []).map(function (item) { return item.placeholder || ""; }).filter(Boolean).sort().join("|");
+  }
+
   function collapseKept(sends, record) {
     var list = (sends || []).slice();
+    var key = itemKey(record);
+    if (record && record.verified && key) {
+      list = list.filter(function (row) { return !(row.blocked && itemKey(row) === key); });
+    }
+    if (record && record.blocked && key && list.some(function (row) { return row.verified && itemKey(row) === key; })) {
+      return list.slice(0, 5);
+    }
     if (list[0] && list[0].blocked && record && record.blocked && keptFingerprint(list[0]) === keptFingerprint(record)) {
       var first = Object.assign({}, list[0]);
       first.repeat = (first.repeat || 1) + 1;
@@ -2063,7 +2128,7 @@ not touch the DOM, so the node tests can run them.
     }
     var next = Object.assign({ repeat: 1 }, record || {});
     list.unshift(next);
-    return list.slice(0, 12);
+    return list.slice(0, 5);
   }
 
   function scrubBody(body, pairs) {
@@ -2084,6 +2149,31 @@ not touch the DOM, so the node tests can run them.
     return next;
   }
 
+  function foldText(text) {
+    return norm(String(text || "")
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201c\u201d]/g, "\"")
+      .replace(/[`*#>]/g, ""));
+  }
+
+  function tagIds(text) {
+    var out = [];
+    var re = /([A-Za-z][A-Za-z0-9]*)_(\d+)/g;
+    var match;
+    while ((match = re.exec(String(text || "")))) out.push((match[1] + "_" + match[2]).toLowerCase());
+    return out;
+  }
+
+  function tagsSettled(readback, redacted) {
+    var want = tagIds(redacted);
+    var hay = foldText(readback).toLowerCase();
+    if (!want.length) return foldText(readback) === foldText(redacted);
+    for (var i = 0; i < want.length; i++) {
+      if (hay.indexOf(want[i]) < 0) return false;
+    }
+    return true;
+  }
+
   function decideComposerSend(input) {
     input = input || {};
     if (!input.enabled) return { action: "allow", reason: "off", verified: false, count: 0 };
@@ -2101,13 +2191,7 @@ not touch the DOM, so the node tests can run them.
     if (containsRaw(input.readback, pairs)) {
       return { action: "block", reason: "the text box still has the original details", verified: false, count: count };
     }
-    var readNorm = norm(input.readback);
-    var missing = false;
-    for (var i = 0; i < pairs.length; i++) {
-      var token = pairs[i].token;
-      if (token && norm(input.redacted).indexOf(token) >= 0 && readNorm.indexOf(token) < 0) missing = true;
-    }
-    if (missing || (norm(input.redacted) && readNorm !== norm(input.redacted) && readNorm.indexOf("[") < 0)) {
+    if (!tagsSettled(input.readback, input.redacted)) {
       return { action: "block", reason: "the text box did not take the placeholders", verified: false, count: count };
     }
     return { action: "allow", reason: "verified", verified: true, count: count, where: "composer" };
@@ -2153,9 +2237,11 @@ not touch the DOM, so the node tests can run them.
     var outgoing = String(input.outgoing || "");
     var valuesPresent = false;
     var placeholdersOk = items.length > 0;
+    var folded = foldText(outgoing).toLowerCase();
     for (var i = 0; i < items.length; i++) {
       if (items[i].value && items[i].value.length >= 2 && outgoing.indexOf(items[i].value) >= 0) valuesPresent = true;
-      if (!items[i].placeholder || outgoing.indexOf(items[i].placeholder) < 0) placeholdersOk = false;
+      var id = tagIds(items[i].placeholder);
+      if (!id.length || folded.indexOf(id[0]) < 0) placeholdersOk = false;
     }
     if (!items.length) {
       return { id: input.id || "", verified: false, blocked: false, outgoing: String(input.outgoing || ""), items: [] };
@@ -2217,6 +2303,7 @@ not touch the DOM, so the node tests can run them.
     containsRaw: containsRaw,
     shieldHostOk: shieldHostOk,
     shieldPosition: shieldPosition,
+    tagsSettled: tagsSettled,
     clampPlace: clampPlace,
     collapseKept: collapseKept,
     scrubBody: scrubBody,
@@ -2491,6 +2578,7 @@ not touch the DOM, so the node tests can run them.
     bookBox.appendChild(importFile);
     var list = el("div", "sends");
     var recent = el("details", "recent");
+    recent.open = true;
     recent.appendChild(el("summary", "", "Recent sends"));
     recent.appendChild(list);
     var tools = el("div", "row");
@@ -2506,10 +2594,18 @@ not touch the DOM, so the node tests can run them.
     card.appendChild(helpBox);
     card.appendChild(protect);
     card.appendChild(swapRow);
+    var filterRow = el("div", "mode");
+    var chatFilter = el("button", "modebtn on", "This chat");
+    chatFilter.type = "button";
+    chatFilter.id = "rv-filter-chat";
+    var allFilter = el("button", "modebtn", "All");
+    allFilter.type = "button";
+    allFilter.id = "rv-filter-all";
+    filterRow.appendChild(chatFilter);
+    filterRow.appendChild(allFilter);
     card.appendChild(modeRow);
     card.appendChild(modeTip);
-    card.appendChild(hintRow);
-    card.appendChild(copyRow);
+    card.appendChild(filterRow);
     var words = el("details", "words");
     var summary = el("summary", "", "Custom words");
     var company = el("input", "term");
@@ -2533,17 +2629,24 @@ not touch the DOM, so the node tests can run them.
     words.appendChild(project);
     words.appendChild(customBox);
     words.appendChild(saveWords);
+    var settings = el("details", "words");
+    settings.appendChild(el("summary", "", "Settings"));
+    settings.appendChild(hintRow);
+    settings.appendChild(copyRow);
+    settings.appendChild(words);
+    settings.appendChild(exportBtn);
+    settings.appendChild(importBtn);
+    settings.appendChild(importFile);
     card.appendChild(hiddenBox);
-    card.appendChild(bookBox);
     card.appendChild(tools);
     card.appendChild(recent);
-    card.appendChild(words);
+    card.appendChild(settings);
     shadow.appendChild(pill);
     shadow.appendChild(tab);
     shadow.appendChild(card);
     (parent || document.documentElement).appendChild(host);
 
-    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "smart", hintLevel: "light", copyReal: true, help: false, confirmSend: false, count: 0, sends: [], hidden: [], revealed: {} };
+    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "smart", hintLevel: "light", copyReal: true, listScope: "chat", menuId: "", help: false, confirmSend: false, count: 0, sends: [], hidden: [], book: [], revealed: {} };
     var place = { x: null, y: null, docked: false };
     var dragging = false;
 
@@ -2593,42 +2696,18 @@ not touch the DOM, so the node tests can run them.
       copyInput.checked = state.copyReal !== false;
       hintRow.style.display = state.style === "standin" ? "none" : "flex";
       helpBox.hidden = !state.help;
-      bookList.textContent = "";
-      var query = (bookSearch.value || "").toLowerCase();
-      (state.book || []).filter(function (item) {
-        var blob = ((item.outgoing || "") + " " + (item.placeholder || "") + " " + (item.hint || "") + " " + (item.entityType || "")).toLowerCase();
-        return !query || blob.indexOf(query) >= 0;
-      }).forEach(function (item) {
-        var row = el("div", "hrow");
-        row.appendChild(el("span", "chip " + chipClass(item.entityType), item.placeholder || item.outgoing || ""));
-        var hintInput = el("input", "term");
-        hintInput.value = item.hint || "";
-        hintInput.setAttribute("aria-label", "Hint for " + (item.placeholder || "tag"));
-        hintInput.addEventListener("change", function () {
-          if (handlers && handlers.onHint) handlers.onHint(item.id, hintInput.value);
-        });
-        var eye = el("button", "tiny", state.revealed[item.id] ? (item.value || "") : "Show");
-        eye.type = "button";
-        eye.addEventListener("click", function () {
-          state.revealed[item.id] = !state.revealed[item.id];
-          paint();
-        });
-        var forget = el("button", "tiny", "Forget");
-        forget.type = "button";
-        forget.title = "Old chats will then show the tag.";
-        forget.addEventListener("click", function () {
-          if (handlers && handlers.onForget) handlers.onForget(item.id);
-        });
-        row.appendChild(hintInput);
-        row.appendChild(eye);
-        row.appendChild(forget);
-        bookList.appendChild(row);
-      });
+      chatFilter.className = "modebtn" + (state.listScope !== "all" ? " on" : "");
+      allFilter.className = "modebtn" + (state.listScope === "all" ? " on" : "");
       hiddenBox.textContent = "";
       hiddenBox.appendChild(el("h3", "", "Hidden in this chat"));
       if (!state.hidden.length) hiddenBox.appendChild(el("p", "empty", "Nothing hidden yet."));
       var groups = {};
-      state.hidden.forEach(function (item) {
+      var source = state.listScope === "all" ? (state.book || []) : (state.hidden || []);
+      var query = (bookSearch.value || "").toLowerCase();
+      source.filter(function (item) {
+        var blob = ((item.placeholder || "") + " " + (item.hint || "") + " " + (item.standin || "") + " " + (item.entityType || "")).toLowerCase();
+        return !query || blob.indexOf(query) >= 0;
+      }).forEach(function (item) {
         var key = RoboVeilHints.groupLabel(item.entityType);
         if (!groups[key]) groups[key] = [];
         groups[key].push(item);
@@ -2650,9 +2729,32 @@ not touch the DOM, so the node tests can run them.
             state.revealed[id] = !state.revealed[id];
             paint();
           });
-          if (item.note) row.appendChild(el("span", "hint", item.note));
+          if (item.note && state.style === "standin") row.appendChild(el("span", "hint", item.note));
           row.appendChild(chip);
-          row.appendChild(eye);
+          var more = el("button", "tiny", "More");
+          more.type = "button";
+          more.addEventListener("click", function () {
+            state.menuId = state.menuId === item.id ? "" : item.id;
+            paint();
+          });
+          row.appendChild(more);
+          if (state.menuId === item.id) {
+            var show = el("button", "tiny", state.revealed[item.id] ? "Hide" : "Show");
+            show.type = "button";
+            show.addEventListener("click", function () {
+              state.revealed[item.id] = !state.revealed[item.id];
+              paint();
+            });
+            var forget = el("button", "tiny", "Forget");
+            forget.type = "button";
+            forget.title = "Old chats will then show the tag.";
+            forget.addEventListener("click", function () {
+              if (handlers && handlers.onForget) handlers.onForget(item.id);
+            });
+            row.appendChild(show);
+            if (state.revealed[item.id]) row.appendChild(el("span", "", item.value || ""));
+            row.appendChild(forget);
+          }
           group.appendChild(row);
         });
         hiddenBox.appendChild(group);
@@ -2662,15 +2764,16 @@ not touch the DOM, so the node tests can run them.
         list.appendChild(el("p", "empty", "Nothing held back yet. Send a message and the swap shows up here."));
         return;
       }
-      state.sends.forEach(function (send, index) {
+      state.sends.slice(0, 5).forEach(function (send, index) {
         var block = el("div", "send");
-        var status = el("div", "status " + (send.verified ? "ok" : (send.blocked ? "bad" : "")));
+        var stopped = !send.verified && send.blocked;
+        var status = el("div", "status " + (send.verified ? "ok" : (stopped ? "bad" : "")));
         if (send.verified) status.appendChild(check());
-        var label = send.verified ? "Verified" : (send.blocked ? "Stopped, nothing sent" : "Nothing held back");
-        if (send.blocked && send.repeat > 1) label += " · " + send.repeat + " tries";
-        status.title = send.reason || (send.blocked ? "The text box still had the original details, so nothing was sent." : "");
+        var label = send.verified ? "Verified" : (stopped ? "Stopped, nothing sent" : "Nothing held back");
+        if (stopped && send.repeat > 1) label += " · " + send.repeat + " tries";
+        status.title = send.reason || "";
         status.appendChild(document.createTextNode(label));
-        if (send.blocked) block.appendChild(el("p", "hint", send.reason || "The text box still had the original details, so nothing was sent."));
+        if (stopped && send.reason) block.appendChild(el("p", "hint", send.reason));
         block.appendChild(status);
         var cols = el("div", "cols");
         var left = el("div", "col");
@@ -2809,6 +2912,8 @@ not touch the DOM, so the node tests can run them.
       paint();
       if (handlers && handlers.onStyle) handlers.onStyle("standin");
     });
+    chatFilter.addEventListener("click", function () { state.listScope = "chat"; paint(); });
+    allFilter.addEventListener("click", function () { state.listScope = "all"; paint(); });
     copyInput.addEventListener("change", function () {
       state.copyReal = copyInput.checked;
       if (handlers && handlers.onCopy) handlers.onCopy(state.copyReal);
@@ -2967,6 +3072,86 @@ not touch the DOM, so the node tests can run them.
     };
     return RoboVeilApi.sendMessage({ type: "recordKept", record: record }).then(refresh);
   }
+
+  var prepared = null;
+  var masked = [];
+  var prepSeq = 0;
+  var applying = false;
+  var warmTimer = 0;
+
+  function warm(text) {
+    var seq = ++prepSeq;
+    RoboVeilApi.sendMessage({ type: "redact", texts: [text || ""], host: location.host, chat: chatKey() }).then(function (res) {
+      if (seq !== prepSeq || !res || !res.ok) return;
+      var result = (res.results && res.results[0]) || { redacted: text || "", items: [], added: 0 };
+      var same = prepared && RoboVeilComposer.norm(text) === RoboVeilComposer.norm(prepared.redacted);
+      var source = same ? prepared.source : (text || "");
+      prepared = {
+        text: text || "",
+        source: source,
+        redacted: result.redacted,
+        items: same ? prepared.items : (result.items || []),
+        added: result.added || (result.items || []).length,
+        enabled: res.enabled !== false
+      };
+      lastJob = { original: prepared.text, redacted: prepared.redacted, items: prepared.items };
+      if (res.screenMap || res.map) lastMap = res.screenMap || res.map;
+      (prepared.items || []).forEach(function (item) {
+        var value = item.value || "";
+        var tag = item.outgoing || item.placeholder || "";
+        if (value.length < 4 || !tag) return;
+        if (!masked.some(function (row) { return row.value === value; })) masked.push({ value: value, tag: tag });
+      });
+      document.documentElement.setAttribute("data-rv-prepared", "1");
+      var el = RoboVeilComposer.findComposer(document, document.activeElement);
+      if (!el || RoboVeilComposer.norm(RoboVeilComposer.readComposer(el)) !== RoboVeilComposer.norm(prepared.text)) return;
+      if (!(prepared.added || (prepared.items || []).length) || prepared.enabled === false) return;
+      el.setAttribute("data-rv-out", prepared.redacted);
+      document.dispatchEvent(new CustomEvent("roboveil-apply"));
+    });
+  }
+
+  document.addEventListener("input", function (ev) {
+    if (applying) return;
+    var composer = RoboVeilComposer.findComposer(document, ev.target);
+    if (!composer || !RoboVeilComposer.isAiComposer(composer)) return;
+    var text = RoboVeilComposer.readComposer(composer);
+    if (prepared && RoboVeilComposer.norm(text) === RoboVeilComposer.norm(prepared.redacted)) return;
+    document.documentElement.setAttribute("data-rv-prepared", "0");
+    clearTimeout(warmTimer);
+    warmTimer = setTimeout(function () { warm(text); }, 80);
+  }, true);
+
+  document.addEventListener("roboveil-prepare", function () {
+    var el = document.querySelector("[data-rv-ask='1']");
+    if (!el) return;
+    var text = RoboVeilComposer.readComposer(el);
+    if (prepared && RoboVeilComposer.norm(prepared.redacted) === RoboVeilComposer.norm(text)) {
+      el.setAttribute("data-rv-decision", "allow");
+      return;
+    }
+    if (!prepared || RoboVeilComposer.norm(prepared.text) !== RoboVeilComposer.norm(text)) {
+      el.setAttribute("data-rv-decision", "block");
+      return;
+    }
+    if (prepared.enabled === false || !(prepared.added || (prepared.items || []).length)) {
+      el.setAttribute("data-rv-decision", "allow");
+      return;
+    }
+    el.setAttribute("data-rv-out", prepared.redacted);
+    el.setAttribute("data-rv-decision", "allow");
+  });
+
+  document.addEventListener("roboveil-sent", function () {
+    if (!prepared || !(prepared.items || []).length) return;
+    (prepared.items || []).forEach(function (item) {
+      var value = item.value || "";
+      var tag = item.outgoing || item.placeholder || "";
+      if (value.length < 4 || !tag) return;
+      if (!masked.some(function (row) { return row.value === value; })) masked.push({ value: value, tag: tag });
+    });
+    record(prepared, true, "verified");
+  });
 
   window.addEventListener("message", function (ev) {
     if (ev.source !== window || !ev.data || ev.data.source !== "roboveil-page") return;
@@ -3139,6 +3324,39 @@ not touch the DOM, so the node tests can run them.
     if (textNode.parentNode) textNode.parentNode.replaceChild(frag, textNode);
   }
 
+  function maskEcho() {
+    if (!document.body) return;
+    var source = prepared && prepared.source;
+    if (!prepared || !source || source === prepared.redacted) {
+      source = "";
+    }
+    var want = source ? RoboVeilComposer.norm(source) : "";
+    var best = null;
+    document.querySelectorAll("p, li, div, span").forEach(function (el) {
+      if (!el.closest || el.closest("textarea, input, #prompt-textarea, #roboveil-root, [data-roboveil-keep], [contenteditable='true']")) return;
+      if (!want || RoboVeilComposer.norm(el.innerText || "") !== want) return;
+      best = el;
+    });
+    if (best) best.textContent = prepared.redacted;
+    masked.forEach(function (item) {
+      var value = item.value || "";
+      var tag = item.tag || "";
+      if (value.length < 4 || !tag) return;
+      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      var found = [];
+      var node;
+      while ((node = walker.nextNode())) {
+        if (!node.nodeValue || node.nodeValue.indexOf(value) < 0) continue;
+        var el = node.parentElement;
+        if (!el || !el.closest || el.closest("textarea, input, #prompt-textarea, #roboveil-root, [data-roboveil-keep], [contenteditable='true']")) continue;
+        found.push(node);
+      }
+      found.forEach(function (node) {
+        node.nodeValue = node.nodeValue.split(value).join(tag);
+      });
+    });
+  }
+
   function decorateRoot(root) {
     if (!root || !lastMap) return;
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -3257,6 +3475,7 @@ not touch the DOM, so the node tests can run them.
         scheduled = false;
         painting = true;
         try {
+          maskEcho();
           redrawScreen();
         } finally {
           painting = false;
