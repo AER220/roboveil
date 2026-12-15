@@ -166,5 +166,37 @@
     return "[" + inner + ": " + hint + "]";
   }
 
-  return { derive: derive, formatTag: formatTag, clean: clean };
+  function groupLabel(type) {
+    var names = {
+      PERSON: "People",
+      PHONE_NUMBER: "Phones",
+      EMAIL_ADDRESS: "Emails",
+      US_ADDRESS: "Addresses",
+      LOCATION: "Addresses",
+      CREDIT_CARD: "Cards",
+      CVV: "Cards",
+      EXPIRY: "Cards",
+      SECRET: "Secrets",
+      US_SSN: "IDs",
+      ITIN: "IDs",
+      PASSPORT: "IDs",
+      DRIVERS_LICENSE: "IDs",
+      MEDICAL_ID: "IDs",
+      EMPLOYEE_ID: "IDs",
+      DATE_OF_BIRTH: "Dates of birth",
+      ACCOUNT_NUMBER: "Bank details",
+      ROUTING: "Bank details",
+      IBAN: "Bank details",
+      CUSTOM: "Custom words"
+    };
+    return names[type] || "Other";
+  }
+
+  function shownToAi(item, style, level) {
+    item = item || {};
+    if (style === "standin" && item.entityType !== "SECRET" && item.standin) return item.standin;
+    return formatTag(item.placeholder || item.token || "", item.hint, level || "light");
+  }
+
+  return { derive: derive, formatTag: formatTag, clean: clean, groupLabel: groupLabel, shownToAi: shownToAi };
 });

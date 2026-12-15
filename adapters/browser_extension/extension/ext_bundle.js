@@ -1214,7 +1214,39 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return "[" + inner + ": " + hint + "]";
   }
 
-  return { derive: derive, formatTag: formatTag, clean: clean };
+  function groupLabel(type) {
+    var names = {
+      PERSON: "People",
+      PHONE_NUMBER: "Phones",
+      EMAIL_ADDRESS: "Emails",
+      US_ADDRESS: "Addresses",
+      LOCATION: "Addresses",
+      CREDIT_CARD: "Cards",
+      CVV: "Cards",
+      EXPIRY: "Cards",
+      SECRET: "Secrets",
+      US_SSN: "IDs",
+      ITIN: "IDs",
+      PASSPORT: "IDs",
+      DRIVERS_LICENSE: "IDs",
+      MEDICAL_ID: "IDs",
+      EMPLOYEE_ID: "IDs",
+      DATE_OF_BIRTH: "Dates of birth",
+      ACCOUNT_NUMBER: "Bank details",
+      ROUTING: "Bank details",
+      IBAN: "Bank details",
+      CUSTOM: "Custom words"
+    };
+    return names[type] || "Other";
+  }
+
+  function shownToAi(item, style, level) {
+    item = item || {};
+    if (style === "standin" && item.entityType !== "SECRET" && item.standin) return item.standin;
+    return formatTag(item.placeholder || item.token || "", item.hint, level || "light");
+  }
+
+  return { derive: derive, formatTag: formatTag, clean: clean, groupLabel: groupLabel, shownToAi: shownToAi };
 });
 
 /* standin.js */
@@ -1704,6 +1736,8 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
         value: row.value,
         outgoing: row.outgoing,
         placeholder: row.token || "",
+        hint: row.hint || "",
+        standin: row.outgoing && String(row.outgoing).charAt(0) !== "[" ? row.outgoing : "",
         note: row.note || ""
       };
     });
@@ -2246,7 +2280,7 @@ not touch the DOM, so the node tests can run them.
     ".modebtn.on { background: #0c1424; color: white; border-color: #0c1424; }",
     ".help, .hint { margin: 6px 0; color: #3e5166; font-size: 12px; line-height: 1.4; }",
     ".hgroup { margin: 8px 0; }",
-    ".hgroup h3 { margin: 0 0 4px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }",
+    ".hgroup h3 { margin: 0 0 4px; font-size: 12px; letter-spacing: .02em; font-weight: 700; }",
     ".hrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }",
     "details.recent, details.words { margin-top: 8px; }",
     "details summary { cursor: pointer; font-weight: 700; }",
@@ -2562,16 +2596,19 @@ not touch the DOM, so the node tests can run them.
       if (!state.hidden.length) hiddenBox.appendChild(el("p", "empty", "Nothing hidden yet."));
       var groups = {};
       state.hidden.forEach(function (item) {
-        var key = item.entityType || "ID";
+        var key = RoboVeilHints.groupLabel(item.entityType);
         if (!groups[key]) groups[key] = [];
         groups[key].push(item);
       });
-      Object.keys(groups).forEach(function (key) {
+      var order = ["People", "Phones", "Emails", "Addresses", "Dates of birth", "Cards", "IDs", "Bank details", "Secrets", "Custom words", "Other"];
+      order.forEach(function (key) {
+        if (!groups[key]) return;
         var group = el("div", "hgroup");
         group.appendChild(el("h3", "", key + " · " + groups[key].length));
         groups[key].forEach(function (item) {
           var row = el("div", "hrow");
-          var chip = el("span", "chip " + chipClass(item.entityType), item.outgoing || item.placeholder || "");
+          var seen = RoboVeilHints.shownToAi(item, state.style, state.hintLevel);
+          var chip = el("span", "chip " + chipClass(item.entityType), seen);
           var id = (item.placeholder || "") + "\n" + (item.value || "");
           var eye = el("button", "tiny", state.revealed[id] ? (item.value || "") : "Show");
           eye.type = "button";
@@ -2581,7 +2618,6 @@ not touch the DOM, so the node tests can run them.
             paint();
           });
           if (item.note) row.appendChild(el("span", "hint", item.note));
-          if (item.hint) row.appendChild(el("span", "hint", item.hint));
           row.appendChild(chip);
           row.appendChild(eye);
           group.appendChild(row);

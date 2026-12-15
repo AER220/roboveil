@@ -41,6 +41,21 @@ test("hints use only safe words from the message", () => {
   assert.equal(hints.formatTag("[Person_1]", person, "off"), "[Person_1]");
 });
 
+test("the hidden list shows the tag in smart mode and the stand-in only in stand-in mode", () => {
+  const item = {
+    entityType: "PERSON",
+    placeholder: "[Person_1]",
+    hint: "cousin, Cameroon",
+    standin: "Simon Ward"
+  };
+  assert.equal(hints.shownToAi(item, "smart", "light"), "[Person_1: cousin, Cameroon]");
+  assert.equal(hints.shownToAi(item, "standin", "light"), "Simon Ward");
+  assert.equal(hints.shownToAi({ entityType: "SECRET", placeholder: "[Secret_1]", hint: "OpenAI key", standin: "sk-test" }, "standin", "light"), "[Secret_1: OpenAI key]");
+  assert.equal(hints.groupLabel("PHONE_NUMBER"), "Phones");
+  assert.equal(hints.groupLabel("PERSON"), "People");
+  assert.equal(hints.groupLabel("SECRET"), "Secrets");
+});
+
 test("unmask and copy match the tag with or without the hint", () => {
   const map = { "[Person_1]": "Samuel Tabi", "[Phone_1]": "+237 6 77 12 34 56" };
   assert.equal(rv.unmask("[Person_1: cousin, Cameroon]", map), "Samuel Tabi");

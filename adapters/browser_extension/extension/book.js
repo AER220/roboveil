@@ -123,6 +123,8 @@
         value: row.value,
         outgoing: row.outgoing,
         placeholder: row.token || "",
+        hint: row.hint || "",
+        standin: row.outgoing && String(row.outgoing).charAt(0) !== "[" ? row.outgoing : "",
         note: row.note || ""
       };
     });
