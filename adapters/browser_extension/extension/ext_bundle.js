@@ -158,6 +158,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     ROUTING: "ROUTING",
     IBAN: "IBAN",
     DATE_OF_BIRTH: "DOB",
+    EXPIRY: "EXP",
     HEALTH: "HEALTH",
     SECRET: "SECRET",
     PASSPORT: "PASSPORT",
@@ -520,25 +521,40 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return false;
   }
 
+  function foldScan(text) {
+    return String(text || "")
+      .replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, " ")
+      .replace(/\uFF0B/g, "+")
+      .replace(/[\u2010\u2011\u2012\u2013\u2014\u2212]/g, "-");
+  }
+
   function phoneSpans(text, spans) {
-    var re = /[+()]?[0-9][0-9\s().+\-]{6,22}[0-9](?:\s*(?:ext\.?|x)\s*\d{1,6})?/g;
+    var src = foldScan(text);
+    var re = /(^|[^\d])((?:\+|00)[\s.\-]*\d(?:[\s.\-()]*\d){6,16}(?:\s*(?:ext\.?|x)\s*\d{1,6})?)/g;
     var match;
-    while ((match = re.exec(text))) {
-      var raw = match[0];
+    while ((match = re.exec(src))) {
+      var raw = match[2];
+      var at = match.index + match[1].length;
       var body = raw.replace(/\s*(?:ext\.?|x)\s*\d{1,6}$/i, "");
       var digits = body.replace(/\D/g, "");
-      if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(body)) continue;
-      var intl = body.charAt(0) === "+" || body.slice(0, 2) === "00";
-      if (intl) {
-        if (body.slice(0, 2) === "00") digits = digits.slice(2);
-        if (!validCalling(digits)) continue;
-      } else if (digits.length === 11 && digits.charAt(0) === "1") {
-        if (!validCalling(digits)) continue;
-      } else if (digits.length === 10 && digits.charAt(0) >= "2" && /[\s.\-()]/.test(raw)) {
-        /* NANP with separators, such as (315) 555-0100 */
-      } else continue;
-      if (/^\d{4}$/.test(digits) || /^\d{5}(-\d{4})?$/.test(digits)) continue;
-      pushMatch(spans, match.index, match.index + raw.length, "PHONE_NUMBER");
+      if (body.slice(0, 2) === "00") digits = digits.slice(2);
+      if (!validCalling(digits)) continue;
+      pushMatch(spans, at, at + raw.length, "PHONE_NUMBER");
+    }
+    var nanp = /(?:\+?1[\s.\-]*)?\(?[2-9]\d{2}\)?[\s.\-][2-9]\d{2}[\s.\-]\d{4}(?:\s*(?:ext\.?|x)\s*\d{1,6})?/g;
+    while ((match = nanp.exec(src))) {
+      pushMatch(spans, match.index, match.index + match[0].length, "PHONE_NUMBER");
+    }
+  }
+
+  function expirySpans(text, spans) {
+    var src = foldScan(text);
+    var re = /\b(?:exp(?:iry|iration)?|expires|valid\s+thru|good\s+thru)\b\s*[:.]?\s*(\d{1,2}\s*[\/\-]\s*\d{2,4})/gi;
+    var match;
+    while ((match = re.exec(src))) {
+      var piece = match[1];
+      var at = match.index + match[0].lastIndexOf(piece);
+      pushMatch(spans, at, at + piece.length, "EXPIRY");
     }
   }
 
@@ -639,6 +655,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     collectRegex(text, /\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/g, "EMAIL_ADDRESS", spans, false);
     ssnSpans(text, spans);
     phoneSpans(text, spans);
+    expirySpans(text, spans);
     idSpans(text, spans);
     collectRegex(
       text,

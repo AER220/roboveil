@@ -29,6 +29,34 @@ test("routing, iban, passport, and card stay in their own tokens", () => {
   gone("card 4111-1111-1111-1111 cvv 123", "4111-1111-1111-1111", /\[CARD_/);
 });
 
+test("the signed-in chat sentences keep phones and card expiry", () => {
+  const cousins = "My cousin Samuel Tabi is in Cameroon at +237 6 77 12 34 56 and my friend in London is +44 20 7946 0958.";
+  const redacted = out(cousins);
+  assert.equal(redacted.includes("Samuel Tabi"), false);
+  assert.equal(redacted.includes("+237"), false);
+  assert.equal(redacted.includes("77 12 34 56"), false);
+  assert.equal(redacted.includes("+44"), false);
+  assert.equal(redacted.includes("7946 0958"), false);
+  assert.match(redacted, /\[NAME_/);
+  assert.match(redacted, /\[PHONE_/);
+  const spacedPlus = out("Call me at +\u00a0237 6 77 12 34 56 please");
+  assert.equal(spacedPlus.includes("77 12 34 56"), false);
+
+  const card = "My SSN is 123-45-6789, my card is 4111 1111 1111 1111 exp 09/29 CVV 123, and I was born on 04/12/1995";
+  const hidden = out(card);
+  assert.equal(hidden.includes("123-45-6789"), false);
+  assert.equal(hidden.includes("4111"), false);
+  assert.equal(hidden.includes("09/29"), false);
+  assert.equal(hidden.includes("CVV 123"), false);
+  assert.equal(hidden.includes("04/12/1995"), false);
+  assert.match(hidden, /\[EXP_/);
+  assert.equal(out("See you on 09/29").includes("09/29"), true);
+});
+
+function out(text) {
+  return rv.applySpans(text, rv.fallbackSpans(text), rv.emptyMemory()).redacted;
+}
+
 test("phones from many countries, and not dates or prices", () => {
   [
     ["(315) 555-0100", "(315) 555-0100"],
