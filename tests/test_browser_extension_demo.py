@@ -64,6 +64,26 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
                 timeout=20000,
             )
             page.wait_for_selector("[aria-label='RoboVeil on']", timeout=10000)
+            page.wait_for_function(
+                """() => {
+                  const host = document.getElementById('roboveil-root');
+                  const badge = host && host.shadowRoot && host.shadowRoot.getElementById('roboveil-badge');
+                  if (!badge) return false;
+                  const label = badge.textContent || '';
+                  if (!/RoboVeil/.test(label) || !/Built-in|Core|Off/.test(label)) return false;
+                  if (badge.scrollWidth > badge.clientWidth + 1) return false;
+                  const shield = document.querySelector('.rv-shield');
+                  const prompt = document.getElementById('prompt');
+                  if (!shield || shield.style.display === 'none' || !prompt) return false;
+                  const s = shield.getBoundingClientRect();
+                  const p = prompt.getBoundingClientRect();
+                  const b = badge.getBoundingClientRect();
+                  const inside = s.left >= p.left - 1 && s.right <= p.right + 1 && s.top >= p.top - 1 && s.bottom <= p.bottom + 1;
+                  const hitsBadge = s.left < b.right && b.left < s.right && s.top < b.bottom && b.top < s.bottom;
+                  return inside && !hitsBadge && s.width >= 16;
+                }""",
+                timeout=10000,
+            )
             page.screenshot(path=str(SHOTS / "screenshot_demo_before_redaction.png"))
             page.click("#send")
             page.wait_for_function(
@@ -88,6 +108,32 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
             page.locator("#roboveil-badge").click()
             card = page.inner_text("#roboveil-card").lower()
             assert "built-in" in card or "core" in card
+            badge_text = page.inner_text("#roboveil-badge")
+            assert "RoboVeil" in badge_text
+            assert "Built-in" in badge_text or "Core" in badge_text
+            page.wait_for_function(
+                """() => {
+                  const host = document.getElementById('roboveil-root');
+                  const root = host && host.shadowRoot;
+                  const badge = root && root.getElementById('roboveil-badge');
+                  const card = root && root.getElementById('roboveil-card');
+                  if (!badge || badge.scrollWidth > badge.clientWidth + 1) return false;
+                  const shield = document.querySelector('.rv-shield');
+                  if (!shield || shield.style.display === 'none') return true;
+                  const s = shield.getBoundingClientRect();
+                  function hits(node) {
+                    if (!node || node.hidden) return false;
+                    const b = node.getBoundingClientRect();
+                    if (b.width < 2 || b.height < 2) return false;
+                    return s.left < b.right && b.left < s.right && s.top < b.bottom && b.top < s.bottom;
+                  }
+                  const show = Array.from(root.querySelectorAll('button')).find(function (btn) {
+                    return /show values/i.test(btn.textContent || '');
+                  });
+                  return !hits(card) && !hits(badge) && !hits(show);
+                }""",
+                timeout=8000,
+            )
             page.locator("#rv-swap").click()
             page.wait_for_selector("#screen button.rv-chip", timeout=8000)
             chip = page.locator("#screen button.rv-chip").first

@@ -13,6 +13,7 @@
   if (!DEMO && !CHAT && !HARNESS && !MAIL) return;
 
   var swap = true;
+  var shieldOn = true;
   var lastMap = {};
   var lastJob = null;
   var widget = null;
@@ -35,8 +36,9 @@
       swap = status.swap !== false;
       lastMap = {};
       if (status.positions && status.positions[location.host]) status.place = status.positions[location.host];
+      shieldOn = status.enabled !== false;
       if (widget) widget.render(status);
-      scheduleShields(status.enabled !== false);
+      scheduleShields(shieldOn);
     });
     RoboVeilApi.sendMessage({ type: "getMap" }).then(function (res) {
       if (res && res.map) lastMap = res.map;
@@ -314,6 +316,27 @@
     btn.setAttribute("aria-label", on ? "RoboVeil on" : "RoboVeil off");
     btn.setAttribute("aria-pressed", on ? "true" : "false");
   }
+  function ownBlockers() {
+    var rects = [];
+    var host = document.getElementById("roboveil-root");
+    var root = host && host.shadowRoot;
+    if (!root) return rects;
+    [root.getElementById("roboveil-badge"), root.getElementById("roboveil-card"), root.querySelector(".tab")].forEach(function (node) {
+      if (!node || node.hidden) return;
+      if (node.classList && node.classList.contains("away")) return;
+      var box = node.getBoundingClientRect();
+      if (box.width < 2 || box.height < 2) return;
+      rects.push({ top: box.top, left: box.left, right: box.right, bottom: box.bottom });
+    });
+    return rects;
+  }
+  function reserveCorner(el) {
+    if (el.dataset.rvShieldPad === "1") return;
+    el.dataset.rvShieldPad = "1";
+    var view = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+    var bottom = parseFloat(view.getComputedStyle(el).paddingBottom) || 0;
+    if (bottom < 40) el.style.paddingBottom = "40px";
+  }
   function placeShields(on) {
     var found = [];
     var selectors = [
@@ -330,6 +353,7 @@
     ];
     selectors.forEach(function (sel) {
       document.querySelectorAll(sel).forEach(function (node) {
+        if (!RoboVeilComposer.shieldHostOk(node)) return;
         if (RoboVeilComposer.isComposer(node)) found.push(node);
       });
     });
@@ -354,14 +378,24 @@
         shieldNodes.push(entry);
       }
       drawShield(entry.btn, on);
+      reserveCorner(el);
       var rect = el.getBoundingClientRect();
-      if (rect.width < 8 || rect.height < 8) {
+      if (rect.width < 48 || rect.height < 48) {
+        entry.btn.style.display = "none";
+        return;
+      }
+      var pos = RoboVeilComposer.shieldPosition(
+        { top: rect.top, left: rect.left, right: rect.right, bottom: rect.bottom },
+        ownBlockers(),
+        32
+      );
+      if (!pos) {
         entry.btn.style.display = "none";
         return;
       }
       entry.btn.style.display = "block";
-      entry.btn.style.top = Math.max(8, rect.top + 8) + "px";
-      entry.btn.style.left = Math.max(8, rect.right - 40) + "px";
+      entry.btn.style.top = pos.top + "px";
+      entry.btn.style.left = pos.left + "px";
     });
   }
   var shieldTick = false;
@@ -409,6 +443,9 @@
       },
       onPlace: function (spot) {
         RoboVeilApi.sendMessage({ type: "setPlace", host: location.host, place: spot });
+      },
+      onLayout: function () {
+        scheduleShields(shieldOn);
       }
     });
     var runtime = RoboVeilApi.api();

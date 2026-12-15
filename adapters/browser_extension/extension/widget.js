@@ -8,7 +8,9 @@
     ".pill {",
     "  position: fixed; top: 16px; right: 16px; z-index: 2147483646;",
     "  display: inline-flex; align-items: center; gap: 8px;",
-    "  width: 160px; height: 40px; padding: 0 12px 0 10px; border-radius: 999px; cursor: pointer;",
+    "  width: max-content; min-width: 160px; max-width: calc(100vw - 24px);",
+    "  height: 40px; padding: 0 12px 0 10px; border-radius: 999px; cursor: pointer;",
+    "  white-space: nowrap;",
     "  border: 1px solid rgba(255,255,255,.45);",
     "  background: color-mix(in srgb, #0c1424 88%, transparent);",
     "  color: #f8fafc; box-shadow: 0 10px 28px rgba(12,20,36,.22);",
@@ -16,8 +18,8 @@
     "  pointer-events: auto;",
     "}",
     ".mark { width: 18px; height: 18px; display: block; }",
-    ".name { font-weight: 700; letter-spacing: .01em; font-size: 14px; }",
-    ".meta { font-size: 12px; color: #d7e3f0; }",
+    ".name { font-weight: 700; letter-spacing: .01em; font-size: 14px; flex-shrink: 0; white-space: nowrap; }",
+    ".meta { font-size: 12px; color: #d7e3f0; flex-shrink: 0; white-space: nowrap; }",
     ".pill.ok { background: #0d6b4c; }",
     ".pill.away { display: none; }",
     ".head { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: grab; }",
@@ -229,14 +231,15 @@
         card.style.top = "64px";
         card.style.right = "16px";
         card.style.left = "auto";
-        return;
+      } else {
+        pill.style.left = place.x + "px";
+        pill.style.top = place.y + "px";
+        pill.style.right = "auto";
+        card.style.left = Math.max(8, Math.min(place.x, window.innerWidth - 328)) + "px";
+        card.style.top = Math.max(8, Math.min(place.y + 48, window.innerHeight - 120)) + "px";
+        card.style.right = "auto";
       }
-      pill.style.left = place.x + "px";
-      pill.style.top = place.y + "px";
-      pill.style.right = "auto";
-      card.style.left = Math.max(8, Math.min(place.x, window.innerWidth - 328)) + "px";
-      card.style.top = Math.max(8, Math.min(place.y + 48, window.innerHeight - 120)) + "px";
-      card.style.right = "auto";
+      if (handlers && handlers.onLayout) handlers.onLayout();
     }
 
     function savePlace() {
@@ -245,7 +248,7 @@
 
     function paint() {
       var modeWord = !state.enabled ? "Off" : (state.mode === "core" ? "Core" : "Built-in");
-      meta.textContent = String(state.count);
+      meta.textContent = modeWord + " \u00b7 " + state.count;
       pill.classList.toggle("ok", !!(state.sends[0] && state.sends[0].verified));
       pill.setAttribute("aria-label", "RoboVeil " + modeWord + ", " + state.count + " items this session");
       protectInput.checked = state.enabled;
@@ -348,7 +351,7 @@
         dragging = true;
         var x = originX + dx;
         var y = originY + dy;
-        var w = 160;
+        var w = pill.offsetWidth || 160;
         var h = 40;
         if (x < 24) x = 8;
         if (y < 24) y = 8;

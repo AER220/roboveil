@@ -126,6 +126,46 @@ test("extra spaces still count as the original value", () => {
   assert.equal(decision.action, "block");
 });
 
+function boxNode(id, parent) {
+  return {
+    nodeType: 1,
+    id: id || "",
+    className: "",
+    parentElement: parent || null,
+    getAttribute: function () { return null; }
+  };
+}
+
+test("the prompt shield skips the widget, panel, and demo controls", () => {
+  const page = boxNode("main");
+  const prompt = boxNode("prompt", page);
+  assert.equal(c.shieldHostOk(prompt), true);
+  assert.equal(c.shieldHostOk(boxNode("note", boxNode("roboveil-root"))), false);
+  assert.equal(c.shieldHostOk(boxNode("outbound", boxNode("pane", page))), true);
+  const kept = boxNode("outbound", page);
+  kept.getAttribute = function (name) { return name === "data-roboveil-keep" ? "1" : null; };
+  assert.equal(c.shieldHostOk(kept), false);
+  assert.equal(c.shieldHostOk(boxNode("send")), false);
+  const chip = boxNode("value", page);
+  chip.className = "rv-chip";
+  assert.equal(c.shieldHostOk(chip), false);
+});
+
+test("the shield stays in a prompt corner that is clear of the panel", () => {
+  const prompt = { top: 300, left: 40, right: 900, bottom: 460 };
+  const panel = { top: 64, left: 700, right: 1020, bottom: 500 };
+  const spot = c.shieldPosition(prompt, [panel], 32);
+  assert.ok(spot);
+  assert.ok(spot.top >= prompt.top && spot.left >= prompt.left);
+  assert.ok(spot.top + 32 <= prompt.bottom && spot.left + 32 <= prompt.right);
+  assert.ok(spot.left + 32 <= panel.left);
+  const both = c.shieldPosition(prompt, [
+    { top: 400, left: 820, right: 900, bottom: 460 },
+    { top: 400, left: 40, right: 120, bottom: 460 }
+  ], 32);
+  assert.equal(both, null);
+});
+
 test("repeated blocked sends collapse into one row", () => {
   const blocked = { blocked: true, verified: false, items: [{ placeholder: "[NAME_1]", value: "Jane Doe" }] };
   let sends = c.collapseKept([], blocked);

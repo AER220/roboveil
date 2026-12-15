@@ -1005,6 +1005,47 @@ not touch the DOM, so the node tests can run them.
     return wrote || norm(readComposer(el)) === norm(text);
   }
 
+  function shieldHostOk(el) {
+    var node = el;
+    while (node && node.nodeType === 1) {
+      var id = node.id || "";
+      if (id === "roboveil-root" || id === "roboveil-card" || id === "roboveil-badge" || id === "send" || id === "screen" || id === "morph" || id === "moment") return false;
+      var cls = typeof node.className === "string" ? node.className : "";
+      if (/(?:^|\s)(?:rv-chip|rv-shield|send)(?:\s|$)/.test(cls)) return false;
+      if (node.getAttribute && node.getAttribute("data-roboveil-keep") != null) return false;
+      node = node.parentElement;
+    }
+    return !!(el && el.nodeType === 1);
+  }
+
+  function shieldPosition(rect, blockers, size) {
+    rect = rect || {};
+    size = size || 32;
+    var pad = 6;
+    var spots = [
+      { top: rect.bottom - size - pad, left: rect.right - size - pad },
+      { top: rect.bottom - size - pad, left: rect.left + pad }
+    ];
+    function inside(spot) {
+      return spot.top >= rect.top && spot.left >= rect.left && spot.top + size <= rect.bottom && spot.left + size <= rect.right;
+    }
+    function hits(spot, block) {
+      var right = spot.left + size;
+      var bottom = spot.top + size;
+      return spot.left < block.right && block.left < right && spot.top < block.bottom && block.top < bottom;
+    }
+    for (var i = 0; i < spots.length; i++) {
+      if (!inside(spots[i])) continue;
+      var blocked = false;
+      var list = blockers || [];
+      for (var k = 0; k < list.length; k++) {
+        if (list[k] && hits(spots[i], list[k])) blocked = true;
+      }
+      if (!blocked) return { top: Math.round(spots[i].top), left: Math.round(spots[i].left) };
+    }
+    return null;
+  }
+
   function containsRaw(text, pairs) {
     var hay = norm(text);
     var list = pairs || [];
@@ -1161,6 +1202,8 @@ not touch the DOM, so the node tests can run them.
     readComposer: readComposer,
     writeComposer: writeComposer,
     containsRaw: containsRaw,
+    shieldHostOk: shieldHostOk,
+    shieldPosition: shieldPosition,
     collapseKept: collapseKept,
     scrubBody: scrubBody,
     decideComposerSend: decideComposerSend,

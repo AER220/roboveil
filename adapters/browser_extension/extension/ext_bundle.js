@@ -1095,6 +1095,47 @@ not touch the DOM, so the node tests can run them.
     return wrote || norm(readComposer(el)) === norm(text);
   }
 
+  function shieldHostOk(el) {
+    var node = el;
+    while (node && node.nodeType === 1) {
+      var id = node.id || "";
+      if (id === "roboveil-root" || id === "roboveil-card" || id === "roboveil-badge" || id === "send" || id === "screen" || id === "morph" || id === "moment") return false;
+      var cls = typeof node.className === "string" ? node.className : "";
+      if (/(?:^|\s)(?:rv-chip|rv-shield|send)(?:\s|$)/.test(cls)) return false;
+      if (node.getAttribute && node.getAttribute("data-roboveil-keep") != null) return false;
+      node = node.parentElement;
+    }
+    return !!(el && el.nodeType === 1);
+  }
+
+  function shieldPosition(rect, blockers, size) {
+    rect = rect || {};
+    size = size || 32;
+    var pad = 6;
+    var spots = [
+      { top: rect.bottom - size - pad, left: rect.right - size - pad },
+      { top: rect.bottom - size - pad, left: rect.left + pad }
+    ];
+    function inside(spot) {
+      return spot.top >= rect.top && spot.left >= rect.left && spot.top + size <= rect.bottom && spot.left + size <= rect.right;
+    }
+    function hits(spot, block) {
+      var right = spot.left + size;
+      var bottom = spot.top + size;
+      return spot.left < block.right && block.left < right && spot.top < block.bottom && block.top < bottom;
+    }
+    for (var i = 0; i < spots.length; i++) {
+      if (!inside(spots[i])) continue;
+      var blocked = false;
+      var list = blockers || [];
+      for (var k = 0; k < list.length; k++) {
+        if (list[k] && hits(spots[i], list[k])) blocked = true;
+      }
+      if (!blocked) return { top: Math.round(spots[i].top), left: Math.round(spots[i].left) };
+    }
+    return null;
+  }
+
   function containsRaw(text, pairs) {
     var hay = norm(text);
     var list = pairs || [];
@@ -1251,6 +1292,8 @@ not touch the DOM, so the node tests can run them.
     readComposer: readComposer,
     writeComposer: writeComposer,
     containsRaw: containsRaw,
+    shieldHostOk: shieldHostOk,
+    shieldPosition: shieldPosition,
     collapseKept: collapseKept,
     scrubBody: scrubBody,
     decideComposerSend: decideComposerSend,
@@ -1271,7 +1314,9 @@ not touch the DOM, so the node tests can run them.
     ".pill {",
     "  position: fixed; top: 16px; right: 16px; z-index: 2147483646;",
     "  display: inline-flex; align-items: center; gap: 8px;",
-    "  width: 160px; height: 40px; padding: 0 12px 0 10px; border-radius: 999px; cursor: pointer;",
+    "  width: max-content; min-width: 160px; max-width: calc(100vw - 24px);",
+    "  height: 40px; padding: 0 12px 0 10px; border-radius: 999px; cursor: pointer;",
+    "  white-space: nowrap;",
     "  border: 1px solid rgba(255,255,255,.45);",
     "  background: color-mix(in srgb, #0c1424 88%, transparent);",
     "  color: #f8fafc; box-shadow: 0 10px 28px rgba(12,20,36,.22);",
@@ -1279,8 +1324,8 @@ not touch the DOM, so the node tests can run them.
     "  pointer-events: auto;",
     "}",
     ".mark { width: 18px; height: 18px; display: block; }",
-    ".name { font-weight: 700; letter-spacing: .01em; font-size: 14px; }",
-    ".meta { font-size: 12px; color: #d7e3f0; }",
+    ".name { font-weight: 700; letter-spacing: .01em; font-size: 14px; flex-shrink: 0; white-space: nowrap; }",
+    ".meta { font-size: 12px; color: #d7e3f0; flex-shrink: 0; white-space: nowrap; }",
     ".pill.ok { background: #0d6b4c; }",
     ".pill.away { display: none; }",
     ".head { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: grab; }",
@@ -1492,14 +1537,15 @@ not touch the DOM, so the node tests can run them.
         card.style.top = "64px";
         card.style.right = "16px";
         card.style.left = "auto";
-        return;
+      } else {
+        pill.style.left = place.x + "px";
+        pill.style.top = place.y + "px";
+        pill.style.right = "auto";
+        card.style.left = Math.max(8, Math.min(place.x, window.innerWidth - 328)) + "px";
+        card.style.top = Math.max(8, Math.min(place.y + 48, window.innerHeight - 120)) + "px";
+        card.style.right = "auto";
       }
-      pill.style.left = place.x + "px";
-      pill.style.top = place.y + "px";
-      pill.style.right = "auto";
-      card.style.left = Math.max(8, Math.min(place.x, window.innerWidth - 328)) + "px";
-      card.style.top = Math.max(8, Math.min(place.y + 48, window.innerHeight - 120)) + "px";
-      card.style.right = "auto";
+      if (handlers && handlers.onLayout) handlers.onLayout();
     }
 
     function savePlace() {
@@ -1508,7 +1554,7 @@ not touch the DOM, so the node tests can run them.
 
     function paint() {
       var modeWord = !state.enabled ? "Off" : (state.mode === "core" ? "Core" : "Built-in");
-      meta.textContent = String(state.count);
+      meta.textContent = modeWord + " \u00b7 " + state.count;
       pill.classList.toggle("ok", !!(state.sends[0] && state.sends[0].verified));
       pill.setAttribute("aria-label", "RoboVeil " + modeWord + ", " + state.count + " items this session");
       protectInput.checked = state.enabled;
@@ -1611,7 +1657,7 @@ not touch the DOM, so the node tests can run them.
         dragging = true;
         var x = originX + dx;
         var y = originY + dy;
-        var w = 160;
+        var w = pill.offsetWidth || 160;
         var h = 40;
         if (x < 24) x = 8;
         if (y < 24) y = 8;
@@ -1706,6 +1752,7 @@ not touch the DOM, so the node tests can run them.
   if (!DEMO && !CHAT && !HARNESS && !MAIL) return;
 
   var swap = true;
+  var shieldOn = true;
   var lastMap = {};
   var lastJob = null;
   var widget = null;
@@ -1728,8 +1775,9 @@ not touch the DOM, so the node tests can run them.
       swap = status.swap !== false;
       lastMap = {};
       if (status.positions && status.positions[location.host]) status.place = status.positions[location.host];
+      shieldOn = status.enabled !== false;
       if (widget) widget.render(status);
-      scheduleShields(status.enabled !== false);
+      scheduleShields(shieldOn);
     });
     RoboVeilApi.sendMessage({ type: "getMap" }).then(function (res) {
       if (res && res.map) lastMap = res.map;
@@ -2007,6 +2055,27 @@ not touch the DOM, so the node tests can run them.
     btn.setAttribute("aria-label", on ? "RoboVeil on" : "RoboVeil off");
     btn.setAttribute("aria-pressed", on ? "true" : "false");
   }
+  function ownBlockers() {
+    var rects = [];
+    var host = document.getElementById("roboveil-root");
+    var root = host && host.shadowRoot;
+    if (!root) return rects;
+    [root.getElementById("roboveil-badge"), root.getElementById("roboveil-card"), root.querySelector(".tab")].forEach(function (node) {
+      if (!node || node.hidden) return;
+      if (node.classList && node.classList.contains("away")) return;
+      var box = node.getBoundingClientRect();
+      if (box.width < 2 || box.height < 2) return;
+      rects.push({ top: box.top, left: box.left, right: box.right, bottom: box.bottom });
+    });
+    return rects;
+  }
+  function reserveCorner(el) {
+    if (el.dataset.rvShieldPad === "1") return;
+    el.dataset.rvShieldPad = "1";
+    var view = (el.ownerDocument && el.ownerDocument.defaultView) || window;
+    var bottom = parseFloat(view.getComputedStyle(el).paddingBottom) || 0;
+    if (bottom < 40) el.style.paddingBottom = "40px";
+  }
   function placeShields(on) {
     var found = [];
     var selectors = [
@@ -2023,6 +2092,7 @@ not touch the DOM, so the node tests can run them.
     ];
     selectors.forEach(function (sel) {
       document.querySelectorAll(sel).forEach(function (node) {
+        if (!RoboVeilComposer.shieldHostOk(node)) return;
         if (RoboVeilComposer.isComposer(node)) found.push(node);
       });
     });
@@ -2047,14 +2117,24 @@ not touch the DOM, so the node tests can run them.
         shieldNodes.push(entry);
       }
       drawShield(entry.btn, on);
+      reserveCorner(el);
       var rect = el.getBoundingClientRect();
-      if (rect.width < 8 || rect.height < 8) {
+      if (rect.width < 48 || rect.height < 48) {
+        entry.btn.style.display = "none";
+        return;
+      }
+      var pos = RoboVeilComposer.shieldPosition(
+        { top: rect.top, left: rect.left, right: rect.right, bottom: rect.bottom },
+        ownBlockers(),
+        32
+      );
+      if (!pos) {
         entry.btn.style.display = "none";
         return;
       }
       entry.btn.style.display = "block";
-      entry.btn.style.top = Math.max(8, rect.top + 8) + "px";
-      entry.btn.style.left = Math.max(8, rect.right - 40) + "px";
+      entry.btn.style.top = pos.top + "px";
+      entry.btn.style.left = pos.left + "px";
     });
   }
   var shieldTick = false;
@@ -2102,6 +2182,9 @@ not touch the DOM, so the node tests can run them.
       },
       onPlace: function (spot) {
         RoboVeilApi.sendMessage({ type: "setPlace", host: location.host, place: spot });
+      },
+      onLayout: function () {
+        scheduleShields(shieldOn);
       }
     });
     var runtime = RoboVeilApi.api();
