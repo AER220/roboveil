@@ -1315,6 +1315,29 @@ not touch the DOM, so the node tests can run them.
     };
   }
 
+  function clampPlace(place, view) {
+    place = place || {};
+    var width = view && view.width ? view.width : 0;
+    var height = view && view.height ? view.height : 0;
+    var docked = place.docked === true;
+    if (typeof place.x !== "number" || typeof place.y !== "number" || width < 64 || height < 64) {
+      return { x: null, y: null, docked: docked };
+    }
+    var x = place.x;
+    var y = place.y;
+    var maxX = Math.max(0, width - 48);
+    var maxY = Math.max(0, height - 24);
+    if (x < 0 || y < 0 || x > maxX || y > maxY) {
+      x = Math.max(8, Math.min(x, Math.max(8, width - 200)));
+      y = Math.max(8, Math.min(y, Math.max(8, height - 48)));
+    }
+    return {
+      x: Math.round(Math.max(0, Math.min(x, maxX))),
+      y: Math.round(Math.max(0, Math.min(y, maxY))),
+      docked: docked
+    };
+  }
+
   function bridgeEventFromSend(record, host, mode) {
     var counts = {};
     ((record && record.items) || []).forEach(function (item) {
@@ -1338,6 +1361,7 @@ not touch the DOM, so the node tests can run them.
     containsRaw: containsRaw,
     shieldHostOk: shieldHostOk,
     shieldPosition: shieldPosition,
+    clampPlace: clampPlace,
     collapseKept: collapseKept,
     scrubBody: scrubBody,
     decideComposerSend: decideComposerSend,
@@ -1352,6 +1376,7 @@ not touch the DOM, so the node tests can run them.
    only after the text box holds placeholders. Raw values are not stored here. */
 (function () {
   if (typeof RoboVeilComposer === "undefined") return;
+  try {
   var CHAT = /^(?:[\w-]+\.)*(?:chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com)$/i;
   var HARNESS = document.documentElement.dataset.roboveilComposer === "1";
   var MAIL = RoboVeilComposer.isMailHost(location.hostname);
@@ -1567,5 +1592,8 @@ not touch the DOM, so the node tests can run them.
   };
 
   document.documentElement.dataset.roboveilHook = "1";
+  } catch (err) {
+    try { console.error("[RoboVeil]", err && err.message ? err.message : err); } catch (e) {}
+  }
 })();
 

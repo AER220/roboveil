@@ -23,7 +23,7 @@ RoboVeil is a technical safeguard that helps meet privacy and IRB requirements. 
 
 ## Download the browser extension
 
-The extension works by itself in Chrome, Edge, Brave, Comet, and Firefox, including the AI prompt boxes in Gmail and Outlook on the web. No Python and no terminal. The default sends Smart tags such as `[Person_1: cousin]`. Hints stay on this computer and do not include the real name. Stand-ins are optional and can change an answer that depends on age or location a little. Detection catches common formats, not every one. Gmail and Outlook already store the mailbox. RoboVeil redacts what you type into the AI prompt. It does not remove mail that is already on those servers.
+The extension is version 1.2.0. It works by itself in Chrome, Edge, Brave, Comet, and Firefox, including the AI prompt boxes in Gmail and Outlook on the web. No Python and no terminal. The default sends Smart tags such as `[Person_1: cousin]`. Hints stay on this computer and do not include the real name. Stand-ins are optional and can change an answer that depends on age or location a little. Detection catches common formats, not every one. Gmail and Outlook already store the mailbox. RoboVeil redacts what you type into the AI prompt. It does not remove mail that is already on those servers.
 
 Download the latest packages from the [GitHub release](https://github.com/AER220/roboveil/releases/latest):
 

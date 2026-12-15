@@ -2171,6 +2171,29 @@ not touch the DOM, so the node tests can run them.
     };
   }
 
+  function clampPlace(place, view) {
+    place = place || {};
+    var width = view && view.width ? view.width : 0;
+    var height = view && view.height ? view.height : 0;
+    var docked = place.docked === true;
+    if (typeof place.x !== "number" || typeof place.y !== "number" || width < 64 || height < 64) {
+      return { x: null, y: null, docked: docked };
+    }
+    var x = place.x;
+    var y = place.y;
+    var maxX = Math.max(0, width - 48);
+    var maxY = Math.max(0, height - 24);
+    if (x < 0 || y < 0 || x > maxX || y > maxY) {
+      x = Math.max(8, Math.min(x, Math.max(8, width - 200)));
+      y = Math.max(8, Math.min(y, Math.max(8, height - 48)));
+    }
+    return {
+      x: Math.round(Math.max(0, Math.min(x, maxX))),
+      y: Math.round(Math.max(0, Math.min(y, maxY))),
+      docked: docked
+    };
+  }
+
   function bridgeEventFromSend(record, host, mode) {
     var counts = {};
     ((record && record.items) || []).forEach(function (item) {
@@ -2194,6 +2217,7 @@ not touch the DOM, so the node tests can run them.
     containsRaw: containsRaw,
     shieldHostOk: shieldHostOk,
     shieldPosition: shieldPosition,
+    clampPlace: clampPlace,
     collapseKept: collapseKept,
     scrubBody: scrubBody,
     decideComposerSend: decideComposerSend,
@@ -2324,13 +2348,23 @@ not touch the DOM, so the node tests can run them.
     return node;
   }
 
+  function svgPath(svg, d, stroke, width) {
+    var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", stroke);
+    path.setAttribute("stroke-width", width);
+    if (width !== "2") path.setAttribute("stroke-linecap", "round");
+    svg.appendChild(path);
+    return svg;
+  }
+
   function shield() {
     var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 32 32");
     svg.setAttribute("class", "mark");
     svg.setAttribute("aria-hidden", "true");
-    svg.innerHTML = "<path d='M16 4l9 3.4v6.4c0 5.6-3.7 9.6-9 11.2-5.3-1.6-9-5.6-9-11.2V7.4L16 4z' fill='none' stroke='#fff' stroke-width='2'/>";
-    return svg;
+    return svgPath(svg, "M16 4l9 3.4v6.4c0 5.6-3.7 9.6-9 11.2-5.3-1.6-9-5.6-9-11.2V7.4L16 4z", "#fff", "2");
   }
 
   function check() {
@@ -2338,8 +2372,7 @@ not touch the DOM, so the node tests can run them.
     svg.setAttribute("viewBox", "0 0 16 16");
     svg.setAttribute("class", "check");
     svg.setAttribute("aria-hidden", "true");
-    svg.innerHTML = "<path d='M3 8.2l3.2 3.2L13 4.6' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round'/>";
-    return svg;
+    return svgPath(svg, "M3 8.2l3.2 3.2L13 4.6", "currentColor", "1.8");
   }
 
   function mount(parent, handlers) {
@@ -2540,7 +2573,7 @@ not touch the DOM, so the node tests can run them.
     }
 
     function paint() {
-      var modeWord = !state.enabled ? "Off" : (state.mode === "core" ? "Core" : "Built-in");
+      var modeWord = state.locked ? "Locked" : (!state.enabled ? "Off" : (state.mode === "core" ? "Core" : "Built-in"));
       meta.textContent = modeWord + " \u00b7 " + state.count;
       pill.classList.toggle("ok", !!(state.sends[0] && state.sends[0].verified));
       pill.setAttribute("aria-label", "RoboVeil " + modeWord + ", " + state.count + " items this session");
@@ -2813,10 +2846,12 @@ not touch the DOM, so the node tests can run them.
       state.copyReal = next.copyReal !== false;
       state.hidden = next.hidden || state.hidden;
       state.book = next.book || state.book;
+      state.locked = next.locked === true;
       if (next.place && !dragging) {
-        place.x = typeof next.place.x === "number" ? next.place.x : place.x;
-        place.y = typeof next.place.y === "number" ? next.place.y : place.y;
-        place.docked = next.place.docked === true;
+        var clamped = RoboVeilComposer.clampPlace(next.place, { width: window.innerWidth, height: window.innerHeight });
+        place.x = clamped.x;
+        place.y = clamped.y;
+        place.docked = clamped.docked;
         applyPlace();
       }
       if (document.activeElement !== customBox) {
@@ -2867,9 +2902,28 @@ not touch the DOM, so the node tests can run them.
   var widget = null;
   var TOKEN = /\[[A-Z][A-Z0-9]*_\d+\]/;
 
+  var rvLogged = false;
+  function rvLog(err) {
+    if (rvLogged) return;
+    rvLogged = true;
+    try { console.error("[RoboVeil]", err && err.message ? err.message : err); } catch (e) {}
+  }
+
   function onReady(fn) {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
-    else fn();
+    function go() {
+      if (!document.body) {
+        var wait = new MutationObserver(function () {
+          if (!document.body) return;
+          wait.disconnect();
+          go();
+        });
+        if (document.documentElement) wait.observe(document.documentElement, { childList: true });
+        return;
+      }
+      try { fn(); } catch (err) { rvLog(err); }
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+    else go();
   }
 
   function pairsFrom(items) {
@@ -3381,7 +3435,18 @@ not touch the DOM, so the node tests can run them.
         btn.type = "button";
         btn.className = "rv-shield";
         btn.style.cssText = "position:fixed;z-index:2147483646;width:32px;height:32px;border:0;border-radius:10px;padding:4px;cursor:pointer;box-shadow:0 6px 16px rgba(12,20,36,.28);";
-        btn.innerHTML = "<svg viewBox='0 0 32 32' width='22' height='22' aria-hidden='true'><path d='M16 4l9 3.4v6.4c0 5.6-3.7 9.6-9 11.2-5.3-1.6-9-5.6-9-11.2V7.4L16 4z' fill='none' stroke='currentColor' stroke-width='2'/></svg>";
+        var mark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        mark.setAttribute("viewBox", "0 0 32 32");
+        mark.setAttribute("width", "22");
+        mark.setAttribute("height", "22");
+        mark.setAttribute("aria-hidden", "true");
+        var markPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        markPath.setAttribute("d", "M16 4l9 3.4v6.4c0 5.6-3.7 9.6-9 11.2-5.3-1.6-9-5.6-9-11.2V7.4L16 4z");
+        markPath.setAttribute("fill", "none");
+        markPath.setAttribute("stroke", "currentColor");
+        markPath.setAttribute("stroke-width", "2");
+        mark.appendChild(markPath);
+        btn.appendChild(mark);
         btn.addEventListener("click", function (ev) {
           ev.preventDefault();
           ev.stopPropagation();
@@ -3423,7 +3488,8 @@ not touch the DOM, so the node tests can run them.
   }
 
   onReady(function () {
-    widget = RoboVeilWidget.mount(document.documentElement, {
+    try {
+    widget = RoboVeilWidget.mount(document.body, {
       onEnabled: function (value) {
         RoboVeilApi.sendMessage({ type: "setEnabled", enabled: value }).then(refresh);
       },
@@ -3531,6 +3597,17 @@ not touch the DOM, so the node tests can run them.
           showDemo(box.value);
         }
       });
+    }
+    } catch (err) {
+      rvLog(err);
+      if (!document.getElementById("roboveil-badge") && document.body) {
+        var fallback = document.createElement("button");
+        fallback.id = "roboveil-badge";
+        fallback.type = "button";
+        fallback.textContent = "RoboVeil Locked";
+        fallback.setAttribute("style", "position:fixed;top:16px;right:16px;z-index:2147483646;border:0;border-radius:999px;padding:8px 12px;background:#0c1424;color:#fff;font:700 14px Segoe UI,Helvetica,sans-serif;");
+        document.body.appendChild(fallback);
+      }
     }
   });
 })();

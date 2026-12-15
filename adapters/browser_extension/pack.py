@@ -12,6 +12,8 @@ so no name in the package starts with an underscore.
 """
 from __future__ import annotations
 
+import json
+import shutil
 import struct
 import zipfile
 import zlib
@@ -81,14 +83,18 @@ def build() -> tuple[Path, Path]:
     bad = [p for p in files if any(part.startswith("_") for part in p.relative_to(EXT).parts)]
     if bad:
         raise SystemExit("refusing to pack names that start with _: " + ", ".join(str(p) for p in bad))
+    version = json.loads((EXT / "manifest.json").read_text())["version"]
     chrome = OUT / "roboveil-chromium.zip"
     firefox = OUT / "roboveil-firefox.xpi"
+    named = (OUT / f"roboveil-{version}-chromium.zip", OUT / f"roboveil-{version}-firefox.xpi")
     for dest in (chrome, firefox):
         if dest.exists():
             dest.unlink()
         with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for path in files:
                 archive.write(path, path.relative_to(EXT).as_posix())
+    shutil.copyfile(chrome, named[0])
+    shutil.copyfile(firefox, named[1])
     return chrome, firefox
 
 

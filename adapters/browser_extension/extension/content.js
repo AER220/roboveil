@@ -21,9 +21,28 @@
   var widget = null;
   var TOKEN = /\[[A-Z][A-Z0-9]*_\d+\]/;
 
+  var rvLogged = false;
+  function rvLog(err) {
+    if (rvLogged) return;
+    rvLogged = true;
+    try { console.error("[RoboVeil]", err && err.message ? err.message : err); } catch (e) {}
+  }
+
   function onReady(fn) {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
-    else fn();
+    function go() {
+      if (!document.body) {
+        var wait = new MutationObserver(function () {
+          if (!document.body) return;
+          wait.disconnect();
+          go();
+        });
+        if (document.documentElement) wait.observe(document.documentElement, { childList: true });
+        return;
+      }
+      try { fn(); } catch (err) { rvLog(err); }
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+    else go();
   }
 
   function pairsFrom(items) {
@@ -535,7 +554,18 @@
         btn.type = "button";
         btn.className = "rv-shield";
         btn.style.cssText = "position:fixed;z-index:2147483646;width:32px;height:32px;border:0;border-radius:10px;padding:4px;cursor:pointer;box-shadow:0 6px 16px rgba(12,20,36,.28);";
-        btn.innerHTML = "<svg viewBox='0 0 32 32' width='22' height='22' aria-hidden='true'><path d='M16 4l9 3.4v6.4c0 5.6-3.7 9.6-9 11.2-5.3-1.6-9-5.6-9-11.2V7.4L16 4z' fill='none' stroke='currentColor' stroke-width='2'/></svg>";
+        var mark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        mark.setAttribute("viewBox", "0 0 32 32");
+        mark.setAttribute("width", "22");
+        mark.setAttribute("height", "22");
+        mark.setAttribute("aria-hidden", "true");
+        var markPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        markPath.setAttribute("d", "M16 4l9 3.4v6.4c0 5.6-3.7 9.6-9 11.2-5.3-1.6-9-5.6-9-11.2V7.4L16 4z");
+        markPath.setAttribute("fill", "none");
+        markPath.setAttribute("stroke", "currentColor");
+        markPath.setAttribute("stroke-width", "2");
+        mark.appendChild(markPath);
+        btn.appendChild(mark);
         btn.addEventListener("click", function (ev) {
           ev.preventDefault();
           ev.stopPropagation();
@@ -577,7 +607,8 @@
   }
 
   onReady(function () {
-    widget = RoboVeilWidget.mount(document.documentElement, {
+    try {
+    widget = RoboVeilWidget.mount(document.body, {
       onEnabled: function (value) {
         RoboVeilApi.sendMessage({ type: "setEnabled", enabled: value }).then(refresh);
       },
@@ -685,6 +716,17 @@
           showDemo(box.value);
         }
       });
+    }
+    } catch (err) {
+      rvLog(err);
+      if (!document.getElementById("roboveil-badge") && document.body) {
+        var fallback = document.createElement("button");
+        fallback.id = "roboveil-badge";
+        fallback.type = "button";
+        fallback.textContent = "RoboVeil Locked";
+        fallback.setAttribute("style", "position:fixed;top:16px;right:16px;z-index:2147483646;border:0;border-radius:999px;padding:8px 12px;background:#0c1424;color:#fff;font:700 14px Segoe UI,Helvetica,sans-serif;");
+        document.body.appendChild(fallback);
+      }
     }
   });
 })();

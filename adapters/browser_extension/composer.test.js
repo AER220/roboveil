@@ -166,6 +166,18 @@ test("the shield stays in a prompt corner that is clear of the panel", () => {
   assert.equal(both, null);
 });
 
+test("a saved pill position that is off screen is pulled back on", () => {
+  const far = c.clampPlace({ x: 4000, y: -80, docked: false }, { width: 1280, height: 720 });
+  assert.ok(far.x >= 0 && far.x <= 1280 - 48);
+  assert.ok(far.y >= 0 && far.y <= 720 - 24);
+  const fine = c.clampPlace({ x: 24, y: 16, docked: false }, { width: 1280, height: 720 });
+  assert.equal(fine.x, 24);
+  assert.equal(fine.y, 16);
+  const tucked = c.clampPlace({ x: 9000, y: 40, docked: true }, { width: 1280, height: 720 });
+  assert.equal(tucked.docked, true);
+  assert.ok(tucked.x <= 1280 - 48);
+});
+
 test("repeated blocked sends collapse into one row", () => {
   const blocked = { blocked: true, verified: false, items: [{ placeholder: "[NAME_1]", value: "Jane Doe" }] };
   let sends = c.collapseKept([], blocked);

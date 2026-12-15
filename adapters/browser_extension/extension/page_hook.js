@@ -2,6 +2,7 @@
    only after the text box holds placeholders. Raw values are not stored here. */
 (function () {
   if (typeof RoboVeilComposer === "undefined") return;
+  try {
   var CHAT = /^(?:[\w-]+\.)*(?:chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com)$/i;
   var HARNESS = document.documentElement.dataset.roboveilComposer === "1";
   var MAIL = RoboVeilComposer.isMailHost(location.hostname);
@@ -217,4 +218,7 @@
   };
 
   document.documentElement.dataset.roboveilHook = "1";
+  } catch (err) {
+    try { console.error("[RoboVeil]", err && err.message ? err.message : err); } catch (e) {}
+  }
 })();

@@ -50,6 +50,27 @@ test("a passphrase wrap does not store the real value", async () => {
   assert.equal(loaded.byReal["PERSON\nSamuel Tabi"].outgoing, first.outgoing);
 });
 
+test("a 1.1.0 session map migrates into the book and the cipher stays unreadable", async () => {
+  const identity = book.emptyBook();
+  const session = {
+    byValue: { "NAME\nJane Doe": "[NAME_1]" },
+    counters: { NAME: 1 },
+    map: { "[NAME_1]": "Jane Doe", "[EMAIL_1]": "jane@example.com" },
+    types: { "[NAME_1]": "PERSON", "[EMAIL_1]": "EMAIL_ADDRESS" },
+    sessionCount: 2,
+    sends: [{ items: [{ placeholder: "[NAME_1]", value: "Jane Doe" }] }]
+  };
+  assert.equal(book.migrate(identity, session), true);
+  assert.equal(identity.byReal["PERSON\nJane Doe"].token, "[NAME_1]");
+  assert.equal(identity.byReal["EMAIL_ADDRESS\njane@example.com"].value, "jane@example.com");
+  assert.equal(book.migrate(identity, session), false);
+  const key = await book.createKey();
+  const cipher = await book.encrypt(identity, key);
+  const stored = JSON.stringify({ bookKey: key, bookCipher: cipher });
+  assert.equal(stored.includes("Jane Doe"), false);
+  assert.equal(stored.includes("jane@example.com"), false);
+});
+
 test("a session map migrates into the book once", () => {
   const identity = book.emptyBook();
   const changed = book.migrate(identity, {

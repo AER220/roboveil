@@ -24,3 +24,5 @@ jobs:
           files: |
             adapters/browser_extension/release/roboveil-chromium.zip
             adapters/browser_extension/release/roboveil-firefox.xpi
+            adapters/browser_extension/release/roboveil-*-chromium.zip
+            adapters/browser_extension/release/roboveil-*-firefox.xpi

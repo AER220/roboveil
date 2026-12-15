@@ -8,7 +8,7 @@ RoboVeil helps meet privacy and IRB requirements. It does not make a site or a s
 
 ## Download
 
-Latest release (after a version tag such as `v1.2.0` is published):
+This package is extension version 1.2.0. Chrome shows that on `chrome://extensions` and in the popup. The packed files are also named `roboveil-1.2.0-chromium.zip` and `roboveil-1.2.0-firefox.xpi`. Latest release (after a version tag such as `v1.2.0` is published):
 
 - [roboveil-chromium.zip](https://github.com/AER220/roboveil/releases/latest/download/roboveil-chromium.zip) for Chrome, Edge, Brave, and Comet
 - [roboveil-firefox.xpi](https://github.com/AER220/roboveil/releases/latest/download/roboveil-firefox.xpi) for Firefox

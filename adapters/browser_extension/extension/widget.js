@@ -118,13 +118,23 @@
     return node;
   }
 
+  function svgPath(svg, d, stroke, width) {
+    var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", stroke);
+    path.setAttribute("stroke-width", width);
+    if (width !== "2") path.setAttribute("stroke-linecap", "round");
+    svg.appendChild(path);
+    return svg;
+  }
+
   function shield() {
     var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 32 32");
     svg.setAttribute("class", "mark");
     svg.setAttribute("aria-hidden", "true");
-    svg.innerHTML = "<path d='M16 4l9 3.4v6.4c0 5.6-3.7 9.6-9 11.2-5.3-1.6-9-5.6-9-11.2V7.4L16 4z' fill='none' stroke='#fff' stroke-width='2'/>";
-    return svg;
+    return svgPath(svg, "M16 4l9 3.4v6.4c0 5.6-3.7 9.6-9 11.2-5.3-1.6-9-5.6-9-11.2V7.4L16 4z", "#fff", "2");
   }
 
   function check() {
@@ -132,8 +142,7 @@
     svg.setAttribute("viewBox", "0 0 16 16");
     svg.setAttribute("class", "check");
     svg.setAttribute("aria-hidden", "true");
-    svg.innerHTML = "<path d='M3 8.2l3.2 3.2L13 4.6' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round'/>";
-    return svg;
+    return svgPath(svg, "M3 8.2l3.2 3.2L13 4.6", "currentColor", "1.8");
   }
 
   function mount(parent, handlers) {
@@ -334,7 +343,7 @@
     }
 
     function paint() {
-      var modeWord = !state.enabled ? "Off" : (state.mode === "core" ? "Core" : "Built-in");
+      var modeWord = state.locked ? "Locked" : (!state.enabled ? "Off" : (state.mode === "core" ? "Core" : "Built-in"));
       meta.textContent = modeWord + " \u00b7 " + state.count;
       pill.classList.toggle("ok", !!(state.sends[0] && state.sends[0].verified));
       pill.setAttribute("aria-label", "RoboVeil " + modeWord + ", " + state.count + " items this session");
@@ -607,10 +616,12 @@
       state.copyReal = next.copyReal !== false;
       state.hidden = next.hidden || state.hidden;
       state.book = next.book || state.book;
+      state.locked = next.locked === true;
       if (next.place && !dragging) {
-        place.x = typeof next.place.x === "number" ? next.place.x : place.x;
-        place.y = typeof next.place.y === "number" ? next.place.y : place.y;
-        place.docked = next.place.docked === true;
+        var clamped = RoboVeilComposer.clampPlace(next.place, { width: window.innerWidth, height: window.innerHeight });
+        place.x = clamped.x;
+        place.y = clamped.y;
+        place.docked = clamped.docked;
         applyPlace();
       }
       if (document.activeElement !== customBox) {

@@ -14,6 +14,7 @@ var swap = true;
 var nerBackend = "";
 
 var ready = (async function () {
+  try {
   var local = await RoboVeilApi.storageGet("local", { enabled: true, swap: true, useCore: false });
   enabled = local.enabled !== false;
   swap = local.swap !== false;
@@ -48,6 +49,11 @@ var ready = (async function () {
   applyBookToMemory();
   if (typeof saved.sessionCount === "number") sessionCount = saved.sessionCount;
   if (Array.isArray(saved.sends)) sends = saved.sends.slice(-12).map(rehydrateSend);
+  } catch (err) {
+    locked = true;
+    book = RoboVeilBook.emptyBook();
+    try { console.error("[RoboVeil] identity book did not open", err && err.message ? err.message : err); } catch (e) {}
+  }
 })();
 
 function paintBadge() {
