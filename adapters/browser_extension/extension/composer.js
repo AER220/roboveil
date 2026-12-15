@@ -32,6 +32,7 @@ not touch the DOM, so the node tests can run them.
 
   function isComposer(el) {
     if (!el || !el.tagName) return false;
+    if (el.getAttribute && el.getAttribute("data-roboveil-keep") != null) return false;
     var tag = el.tagName;
     if (tag === "TEXTAREA") return true;
     if (tag === "INPUT") {

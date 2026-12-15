@@ -20,38 +20,38 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
   try { document.documentElement.dataset.redactOk = "1"; } catch (e2) {}
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   var LABELS = {
-    PERSON: "NAME",
-    EMAIL_ADDRESS: "EMAIL",
-    PHONE_NUMBER: "PHONE",
-    US_ADDRESS: "ADDRESS",
-    LOCATION: "PLACE",
-    ORGANIZATION: "ORG",
+    PERSON: "Person",
+    EMAIL_ADDRESS: "Email",
+    PHONE_NUMBER: "Phone",
+    US_ADDRESS: "Address",
+    LOCATION: "Place",
+    ORGANIZATION: "Org",
     US_SSN: "SSN",
     ITIN: "ITIN",
-    CREDIT_CARD: "CARD",
+    CREDIT_CARD: "Card",
     CVV: "CVV",
-    ACCOUNT_NUMBER: "BANK",
+    ACCOUNT_NUMBER: "Bank",
     ROUTING: "ROUTING",
     IBAN: "IBAN",
     DATE_OF_BIRTH: "DOB",
-    EXPIRY: "EXP",
-    HEALTH: "HEALTH",
-    SECRET: "SECRET",
-    PASSPORT: "PASSPORT",
-    DRIVERS_LICENSE: "LICENSE",
-    MEDICAL_ID: "MEDICAL",
+    EXPIRY: "Expiry",
+    HEALTH: "Health",
+    SECRET: "Secret",
+    PASSPORT: "Passport",
+    DRIVERS_LICENSE: "License",
+    MEDICAL_ID: "Medical",
     IP_ADDRESS: "IP",
-    EMPLOYEE_ID: "EMPLOYEE",
+    EMPLOYEE_ID: "Employee",
     EIN: "EIN",
-    SALARY: "SALARY",
-    REFERENCE: "REF",
+    SALARY: "Salary",
+    REFERENCE: "Ref",
     PRIVATE_URL: "URL",
-    CONNECTION: "CONN",
-    MEETING: "MEETING",
+    CONNECTION: "Connection",
+    MEETING: "Meeting",
     VIN: "VIN",
     PLATE: "PLATE",
     GPS: "GPS",
-    CUSTOM: "CUSTOM"
+    CUSTOM: "Custom"
   };
 
   var PRIORITY = {
@@ -640,22 +640,49 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return { ok: true, redacted: redacted, counts: counts, added: added, map: memory.map };
   }
 
-  var PLACE = /\[([A-Za-z][A-Za-z0-9]*)_(\d+)\]|\b([A-Za-z][A-Za-z0-9]*)_(\d+)\b/g;
+  var KNOWN = { ssn: "SSN", dob: "DOB", cvv: "CVV", iban: "IBAN", ip: "IP", ein: "EIN", vin: "VIN", id: "ID", itin: "ITIN", url: "URL" };
+
+  function titleType(label) {
+    var raw = String(label || "ID");
+    var low = raw.toLowerCase();
+    if (KNOWN[low]) return KNOWN[low];
+    return low.charAt(0).toUpperCase() + low.slice(1);
+  }
+
+  function tokenKeys(label, num) {
+    var type = titleType(label);
+    var raw = String(label || "");
+    return ["[" + type + "_" + num + "]", "[" + raw + "_" + num + "]", "[" + raw.toUpperCase() + "_" + num + "]"];
+  }
 
   function canonicalToken(label, num) {
-    return "[" + String(label || "").toUpperCase() + "_" + num + "]";
+    return "[" + titleType(label) + "_" + num + "]";
   }
+
+  function lookupToken(map, label, num) {
+    var keys = tokenKeys(label, num);
+    for (var i = 0; i < keys.length; i++) {
+      if (map && Object.prototype.hasOwnProperty.call(map, keys[i])) return keys[i];
+    }
+    return "";
+  }
+
+  var PLACE = /(\*{0,2})\[([A-Za-z][A-Za-z0-9]*)_(\d+)(?::[^\]]*)?\]('s)?(\*{0,2})|\b([A-Za-z][A-Za-z0-9]*)_(\d+)('s)?\b/g;
 
   function placeholderHits(text) {
     var hits = [];
     if (!text) return hits;
-    var re = /\[([A-Za-z][A-Za-z0-9]*)_(\d+)\]|\b([A-Za-z][A-Za-z0-9]*)_(\d+)\b/g;
+    var re = /(\*{0,2})\[([A-Za-z][A-Za-z0-9]*)_(\d+)(?::[^\]]*)?\]('s)?(\*{0,2})|\b([A-Za-z][A-Za-z0-9]*)_(\d+)('s)?\b/g;
     var match;
     while ((match = re.exec(text))) {
+      var label = match[2] || match[6];
+      var num = match[3] || match[7];
       hits.push({
         start: match.index,
         end: match.index + match[0].length,
-        token: canonicalToken(match[1] || match[3], match[2] || match[4]),
+        token: canonicalToken(label, num),
+        label: label,
+        num: num,
         raw: match[0]
       });
       if (match[0].length === 0) re.lastIndex += 1;
@@ -666,9 +693,13 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
   function unmask(text, map) {
     if (!text) return "";
     if (!map) return text;
-    return String(text).replace(PLACE, function (raw, a, b, c, d) {
-      var token = canonicalToken(a || c, b || d);
-      return Object.prototype.hasOwnProperty.call(map, token) ? map[token] : raw;
+    return String(text).replace(PLACE, function (raw, pre, label, num, possessive, post, bareLabel, bareNum, barePoss) {
+      var key = lookupToken(map, label || bareLabel, num || bareNum);
+      if (!key) return raw;
+      var value = map[key];
+      var owned = possessive || barePoss;
+      if (bareLabel) return value + (owned ? "'s" : "");
+      return (pre || "") + value + (owned ? "'s" : "") + (post || "");
     });
   }
 
@@ -698,6 +729,37 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       });
     });
     return next;
+  }
+
+  function revealHtml(html, map, unresolved) {
+    var source = String(html || "");
+    if (!source) return "";
+    return source.replace(/>([^<]+)</g, function (all, text) {
+      return ">" + rewritePiece(text, map, unresolved) + "<";
+    });
+  }
+
+  function rewritePiece(text, map, unresolved) {
+    placeholderHits(text).forEach(function (hit) {
+      if (!lookupToken(map, hit.label, hit.num)) unresolved.push(hit.raw);
+    });
+    return revealText(text, map || {});
+  }
+
+  function rewriteClipboard(plain, html, map) {
+    var unresolved = [];
+    var plainOut = rewritePiece(plain || "", map, unresolved);
+    var htmlOut = html ? revealHtml(html, map, unresolved) : "";
+    if (!htmlOut) htmlOut = plainOut;
+    var seen = {};
+    var unique = [];
+    unresolved.forEach(function (token) {
+      if (!seen[token]) {
+        seen[token] = 1;
+        unique.push(token);
+      }
+    });
+    return { plain: plainOut, html: htmlOut, unresolved: unique };
   }
 
   function worthScanning(value) {
@@ -852,6 +914,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     stabilize: stabilize,
     unmask: unmask,
     revealText: revealText,
+    rewriteClipboard: rewriteClipboard,
     matchCase: matchCase,
     placeholderHits: placeholderHits,
     rewritePayload: rewritePayload

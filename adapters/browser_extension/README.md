@@ -34,7 +34,9 @@ From a git checkout, that folder is `adapters/browser_extension/extension`. Do n
 
 A temporary add-on is removed when Firefox closes. A store listing is what makes it stay installed.
 
-Redaction runs when you send, not while you type. On one dev machine the built-in detector took about 0.04 ms for a short sentence with a key. Standalone mode catches common names (including a cue such as "my name is", a first name plus a capitalized word, and a short signature next to an email), postal lines, emails, phone numbers from many countries, cards, SSNs, bank routing numbers, IBANs, and common key formats. It does not catch every name or every secret. The optional local app is stronger. If a chip is red, treat it as a real key and rotate it.
+Redaction runs when you send, not while you type. The default is Smart tags, such as `[Person_1: cousin]`. The hint is built on this computer from words already in the message. It does not include the real name, the street, a card number, or a work email domain. Hints can be off. Stand-ins are optional consistent fakes. A stand-in can change an answer that depends on age or location a little, because the model sees the fake. Detection catches common formats, not every one. The optional local app is stronger. If a chip is red, treat it as a real key and rotate it.
+
+The identity book keeps one number for each real detail, for every chat and every site, on this computer only. It is encrypted at rest and is not uploaded. Copy real details puts the real text on this computer's clipboard and nowhere else.
 
 The pill is about 160px and sits at the top so it does not cover Send. Click it for a panel about 320px wide. Drag the header to move it. Dock parks it as a tab on the right edge. Ctrl+Shift+Y (Command+Shift+Y on Mac) shows or hides the panel. Custom words, plus company, client, and project names, are saved only in this browser. They match whole words.
 

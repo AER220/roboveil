@@ -25,8 +25,8 @@ test("ssn rejects reserved area numbers and accepts a normal one", () => {
 test("routing, iban, passport, and card stay in their own tokens", () => {
   gone("routing 021000021", "021000021", /\[ROUTING_/);
   gone("iban GB82 WEST 1234 5698 7654 32", "GB82 WEST 1234 5698 7654 32", /\[IBAN_/);
-  gone("passport AB123456", "AB123456", /\[PASSPORT_/);
-  gone("card 4111-1111-1111-1111 cvv 123", "4111-1111-1111-1111", /\[CARD_/);
+  gone("passport AB123456", "AB123456", /\[Passport_/);
+  gone("card 4111-1111-1111-1111 cvv 123", "4111-1111-1111-1111", /\[Card_/);
 });
 
 test("the signed-in chat sentences keep phones and card expiry", () => {
@@ -37,8 +37,8 @@ test("the signed-in chat sentences keep phones and card expiry", () => {
   assert.equal(redacted.includes("77 12 34 56"), false);
   assert.equal(redacted.includes("+44"), false);
   assert.equal(redacted.includes("7946 0958"), false);
-  assert.match(redacted, /\[NAME_/);
-  assert.match(redacted, /\[PHONE_/);
+  assert.match(redacted, /\[Person_/);
+  assert.match(redacted, /\[Phone_/);
   const spacedPlus = out("Call me at +\u00a0237 6 77 12 34 56 please");
   assert.equal(spacedPlus.includes("77 12 34 56"), false);
 
@@ -49,7 +49,7 @@ test("the signed-in chat sentences keep phones and card expiry", () => {
   assert.equal(hidden.includes("09/29"), false);
   assert.equal(hidden.includes("CVV 123"), false);
   assert.equal(hidden.includes("04/12/1995"), false);
-  assert.match(hidden, /\[EXP_/);
+  assert.match(hidden, /\[Expiry_/);
   assert.equal(out("See you on 09/29").includes("09/29"), true);
 });
 
@@ -75,7 +75,7 @@ test("phones from many countries, and not dates or prices", () => {
     ["+63 917 123 4567", "+63 917 123 4567"],
     ["00 237 699123456", "00 237 699123456"]
   ].forEach(function (row) {
-    gone("call " + row[0], row[1], /\[PHONE_/);
+    gone("call " + row[0], row[1], /\[Phone_/);
   });
   ["12/31/1999", "13244", "2024", "$19.99", "order 100200300400"].forEach(function (sample) {
     assert.equal(types(sample).includes("PHONE_NUMBER"), false, sample);
@@ -83,11 +83,11 @@ test("phones from many countries, and not dates or prices", () => {
 });
 
 test("workplace cues and private hosts", () => {
-  gone("employee id A12345", "A12345", /\[EMPLOYEE_/);
+  gone("employee id A12345", "A12345", /\[Employee_/);
   gone("ein 12-3456789", "12-3456789", /\[EIN_/);
-  gone("salary $84,000", "$84,000", /\[SALARY_/);
-  gone("invoice INV-1001", "INV-1001", /\[REF_/);
+  gone("salary $84,000", "$84,000", /\[Salary_/);
+  gone("invoice INV-1001", "INV-1001", /\[Ref_/);
   gone("host db.internal", "db.internal", /\[URL_/);
-  gone("postgres://user:secret@localhost/app", "postgres://user:secret@localhost/app", /\[SECRET_/);
+  gone("postgres://user:secret@localhost/app", "postgres://user:secret@localhost/app", /\[Secret_/);
   gone("born 04/12/1980", "04/12/1980", /\[DOB_/);
 });

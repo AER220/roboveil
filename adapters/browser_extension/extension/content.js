@@ -13,6 +13,7 @@
   if (!DEMO && !CHAT && !HARNESS && !MAIL) return;
 
   var swap = true;
+  var copyReal = true;
   var shieldOn = true;
   var lastMap = {};
   var lastJob = null;
@@ -39,6 +40,7 @@
     RoboVeilApi.sendMessage({ type: "status", chat: chatKey() }).then(function (status) {
       if (!status) return;
       swap = status.swap !== false;
+      copyReal = status.copyReal !== false;
       lastMap = {};
       if (status.positions && status.positions[location.host]) status.place = status.positions[location.host];
       shieldOn = status.enabled !== false;
@@ -118,16 +120,27 @@
     if (data.kind === "note") {
       if (lastJob) record(lastJob, false);
       reply({});
+      return;
+    }
+    if (data.kind === "copy-rewrite") {
+      if (!copyReal) {
+        reply({ ok: true, wrote: false });
+        return;
+      }
+      var rewritten = RoboVeilRedact.rewriteClipboard(data.text || "", data.html || "", lastMap);
+      putClipboard(rewritten.plain);
+      if (rewritten.unresolved.length) showToast("Some details in the copy could not be restored. They are still marked.");
+      reply({ ok: true, wrote: true });
     }
   });
 
   function chipColor(token) {
     var label = String(token || "").replace(/[\[\]]/g, "").split("_")[0];
-    if (label === "NAME") return ["#1e3a8a", "#dbeafe"];
-    if (label === "EMAIL") return ["#5b21b6", "#ede9fe"];
-    if (label === "PHONE") return ["#92400e", "#fef3c7"];
-    if (label === "ADDRESS" || label === "PLACE") return ["#065f46", "#d1fae5"];
-    if (label === "SECRET" || label === "SSN" || label === "CARD" || label === "CVV") return ["#ffffff", "#9f1239"];
+    if (label === "Person" || label === "NAME") return ["#1e3a8a", "#dbeafe"];
+    if (label === "Email" || label === "EMAIL") return ["#5b21b6", "#ede9fe"];
+    if (label === "Phone" || label === "PHONE") return ["#92400e", "#fef3c7"];
+    if (label === "Address" || label === "ADDRESS" || label === "Place") return ["#065f46", "#d1fae5"];
+    if (label === "Secret" || label === "SSN" || label === "Card" || label === "CVV" || label === "SECRET") return ["#ffffff", "#9f1239"];
     return ["#9f1239", "#ffe4e6"];
   }
 
@@ -249,12 +262,82 @@
     return roots;
   }
 
+  function showToast(text) {
+    var old = document.getElementById("roboveil-toast");
+    if (old) old.remove();
+    var toast = document.createElement("div");
+    toast.id = "roboveil-toast";
+    toast.setAttribute("data-roboveil-keep", "1");
+    toast.textContent = text;
+    toast.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;max-width:420px;padding:10px 14px;border-radius:12px;background:#9f1239;color:#fff;font:600 14px/1.4 Segoe UI,Helvetica,sans-serif;box-shadow:0 10px 24px rgba(0,0,0,.2);";
+    document.documentElement.appendChild(toast);
+    setTimeout(function () { if (toast.parentNode) toast.remove(); }, 4200);
+  }
+
+  function putClipboard(text) {
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("data-roboveil-keep", "1");
+    area.style.cssText = "position:fixed;left:-9999px;top:0;";
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    try { document.execCommand("copy"); } catch (err) { /* the button click still tried */ }
+    area.remove();
+  }
+
+  function selectionInMessage(sel) {
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
+    var node = sel.anchorNode;
+    var el = node && node.nodeType === 1 ? node : node && node.parentElement;
+    if (!el || !el.closest) return false;
+    if (el.closest("#prompt, #prompt-textarea, #paste-box, #roboveil-root, #roboveil-toast")) return false;
+    return !!el.closest("[data-message-author-role], #screen, #reply-wire, .markdown");
+  }
+
+  function attachCopyButtons() {
+    document.querySelectorAll("[data-message-author-role='assistant']").forEach(function (node) {
+      if (node.querySelector(":scope > .rv-copy")) return;
+      if (node.closest("#prompt, #prompt-textarea, #roboveil-root")) return;
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "rv-copy";
+      btn.textContent = "Copy with real details";
+      btn.style.cssText = "display:inline-block;margin:8px 0 0;border:0;border-radius:999px;padding:4px 10px;background:#0c1424;color:#fff;font:700 12px/1.2 Segoe UI,Helvetica,sans-serif;cursor:pointer;";
+      btn.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var plain = (node.innerText || "").replace("Copy with real details", "").trim();
+        var rewritten = RoboVeilRedact.rewriteClipboard(plain, "", copyReal ? lastMap : null);
+        putClipboard(copyReal ? rewritten.plain : plain);
+        if (copyReal && rewritten.unresolved.length) showToast("Some details in the copy could not be restored. They are still marked.");
+      });
+      node.appendChild(btn);
+    });
+  }
+
   function redrawScreen() {
     if (!lastMap || painting) return;
     painting = true;
-    try { messageRoots().forEach(decorateRoot); }
-    finally { painting = false; }
+    try {
+      messageRoots().forEach(decorateRoot);
+      attachCopyButtons();
+    } finally { painting = false; }
   }
+
+  document.addEventListener("copy", function (ev) {
+    if (!copyReal) return;
+    if (!selectionInMessage(window.getSelection())) return;
+    var plain = window.getSelection().toString();
+    if (!plain) return;
+    var rewritten = RoboVeilRedact.rewriteClipboard(plain, "", lastMap);
+    ev.preventDefault();
+    if (ev.clipboardData) {
+      ev.clipboardData.setData("text/plain", rewritten.plain);
+      ev.clipboardData.setData("text/html", rewritten.html);
+    }
+    if (rewritten.unresolved.length) showToast("Some details in the copy could not be restored. They are still marked.");
+  }, true);
 
   function flipAll(show) {
     document.querySelectorAll("button.rv-chip").forEach(function (btn) {
@@ -328,7 +411,7 @@
       real.textContent = part.item.value;
       var hold = document.createElement("span");
       hold.className = "face hold";
-      hold.textContent = part.item.placeholder;
+      hold.textContent = part.item.outgoing || part.item.placeholder;
       chip.appendChild(real);
       chip.appendChild(hold);
       host.appendChild(chip);
@@ -517,6 +600,37 @@
           if (DEMO && lastOriginal) showDemo(lastOriginal);
           refresh();
         });
+      },
+      onHintLevel: function (level) {
+        RoboVeilApi.sendMessage({ type: "setHintLevel", hintLevel: level }).then(function () {
+          if (DEMO && lastOriginal) showDemo(lastOriginal);
+          refresh();
+        });
+      },
+      onCopy: function (value) {
+        copyReal = value !== false;
+        RoboVeilApi.sendMessage({ type: "setCopy", copyReal: copyReal });
+      },
+      onForget: function (id) {
+        RoboVeilApi.sendMessage({ type: "forgetBook", id: id }).then(refresh);
+      },
+      onHint: function (id, hint) {
+        RoboVeilApi.sendMessage({ type: "setHint", id: id, hint: hint }).then(refresh);
+      },
+      onExport: function () {
+        RoboVeilApi.sendMessage({ type: "exportBook" }).then(function (res) {
+          if (!res || !res.file) return;
+          var blob = new Blob([res.file], { type: "application/json" });
+          var url = URL.createObjectURL(blob);
+          var link = document.createElement("a");
+          link.href = url;
+          link.download = "roboveil-identity-book.json";
+          link.click();
+          URL.revokeObjectURL(url);
+        });
+      },
+      onImport: function (text) {
+        RoboVeilApi.sendMessage({ type: "importBook", file: text }).then(refresh);
       },
       onRemember: function (value) {
         RoboVeilApi.sendMessage({ type: "setRemember", rememberMaps: value }).then(refresh);

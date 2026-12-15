@@ -90,7 +90,7 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
                 """() => {
                   const sent = document.getElementById('outbound').textContent || '';
                   return sent.indexOf('Jane Doe') < 0 && sent.indexOf('315-555-0100') < 0
-                    && (sent.indexOf('@example.com') >= 0 || sent.indexOf('[EMAIL') >= 0);
+                    && (sent.indexOf('[Person_') >= 0 || sent.indexOf('[Email_') >= 0 || sent.indexOf('@example.com') >= 0);
                 }""",
                 timeout=20000,
             )

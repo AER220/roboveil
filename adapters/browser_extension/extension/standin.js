@@ -86,9 +86,22 @@
     return joined;
   }
 
+  function isUsPhone(value, digits) {
+    if (/^\s*\+1(?:\D|$)/.test(value) || /^\s*001(?:\D|$)/.test(value)) return true;
+    if (!/^\s*(\+|00)/.test(value) && (digits.length === 10 || (digits.length === 11 && digits.charAt(0) === "1"))) return true;
+    return false;
+  }
+
   function makePhone(value, chat) {
     var digits = String(value).replace(/\D/g, "");
     if (digits.length < 8) return "";
+    if (isUsPhone(value, digits)) {
+      var areas = ["202", "212", "312", "415", "617", "206", "305", "404", "503", "702"];
+      var area = areas[hash(value + "\n" + chat.seed) % areas.length];
+      var line = 100 + (hash(value + "\nline\n" + chat.seed) % 100);
+      var line4 = "0" + String(line);
+      return "(" + area + ") 555-" + line4;
+    }
     var body = digits;
     var prefix = 0;
     if (/^\s*00/.test(value)) {
@@ -97,8 +110,7 @@
     }
     var keep = prefix;
     if (/^\s*\+/.test(value) || /^\s*00/.test(value)) keep += countryLen(body);
-    else if (digits.length === 11 && digits.charAt(0) === "1") keep = 4;
-    else if (digits.length === 10) keep = 3;
+    else keep = Math.min(3, digits.length);
     var next = digits.split("");
     var seed = hash(value + "\n" + chat.seed);
     for (var i = keep; i < next.length; i++) {
@@ -112,9 +124,11 @@
   }
 
   function makeEmail(value, chat) {
+    var domains = ["example.com", "example.org", "example.net"];
     var n = (hash(value + "\n" + chat.seed) % 9000) + 1000;
-    var email = "member" + n + "@example.com";
-    if (email.toLowerCase() === String(value).toLowerCase()) email = "member" + (n + 1) + "@example.com";
+    var domain = domains[hash(value + "\n" + chat.seed + "\nd") % domains.length];
+    var email = "member" + n + "@" + domain;
+    if (email.toLowerCase() === String(value).toLowerCase()) email = "member" + (n + 1) + "@" + domain;
     return email;
   }
 
@@ -233,16 +247,81 @@
     return "";
   }
 
-  function standinFor(item, chat) {
+  function wordParts(text) {
+    return String(text || "").toLowerCase().match(/[a-z0-9]{2,}/g) || [];
+  }
+
+  function blockWords(chat, value, type) {
+    var words = Object.create(null);
+    function add(text) {
+      wordParts(text).forEach(function (part) { words[part] = 1; });
+    }
+    if (type === "EMAIL_ADDRESS") add(String(value).split("@")[0]);
+    else if (type === "PHONE_NUMBER") {
+      var digits = String(value).replace(/\D/g, "");
+      var keep = /^\s*00/.test(value) ? 2 : 0;
+      if (/^\s*\+|^\s*00/.test(value)) keep += countryLen(digits.slice(keep));
+      else if (isUsPhone(value, digits)) keep = digits.length === 11 ? 1 : 0;
+      add(digits.slice(keep));
+    } else add(value);
+    Object.keys(chat.byReal || {}).forEach(function (key) {
+      add(chat.byReal[key].value);
+      add(chat.byReal[key].outgoing);
+    });
+    Object.keys(chat.parts || {}).forEach(function (part) { words[part] = 1; });
+    return words;
+  }
+
+  function collides(candidate, value, words, contextText) {
+    if (!candidate) return true;
+    var low = String(candidate).toLowerCase();
+    if (low === String(value || "").trim().toLowerCase()) return true;
+    var skip = { example: 1, com: 1, org: 1, net: 1 };
+    var parts = wordParts(candidate);
+    for (var i = 0; i < parts.length; i++) {
+      if (skip[parts[i]]) continue;
+      if (words[parts[i]]) return true;
+    }
+    var ctx = String(contextText || "");
+    if (!ctx) return false;
+    if (ctx.toLowerCase().indexOf(low) >= 0) return true;
+    for (var j = 0; j < parts.length; j++) {
+      if (parts[j].length < 4) continue;
+      var re = new RegExp("\\b" + parts[j].replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i");
+      if (re.test(ctx)) return true;
+    }
+    return false;
+  }
+
+  function phoneNote(outgoing) {
+    return /555[\s.\-]*01\d{2}\b/.test(outgoing) ? "" : "Stand-in";
+  }
+
+  function standinFor(item, chat, contextText) {
     item = item || {};
     var value = String(item.value || "");
     var type = item.entityType || "";
     if (!value || type === "SECRET") return "";
     var key = type + "\n" + value;
-    if (chat.byReal[key]) return chat.byReal[key].outgoing;
-    var outgoing = make(type, value, chat);
-    if (!outgoing || outgoing.toLowerCase() === value.trim().toLowerCase()) return "";
-    chat.byReal[key] = { outgoing: outgoing, token: item.placeholder || "", type: type, value: value };
+    if (chat.byReal[key] && chat.byReal[key].outgoing && chat.byReal[key].outgoing.charAt(0) !== "[") {
+      if (item.placeholder) chat.byReal[key].token = item.placeholder;
+      return chat.byReal[key].outgoing;
+    }
+    var words = blockWords(chat, value, type);
+    var saved = chat.seed;
+    var outgoing = "";
+    for (var attempt = 0; attempt < 16; attempt++) {
+      chat.seed = (saved + attempt * 997) >>> 0;
+      var candidate = make(type, value, chat);
+      if (!collides(candidate, value, words, contextText)) {
+        outgoing = candidate;
+        break;
+      }
+    }
+    chat.seed = saved;
+    if (!outgoing) return "";
+    var note = type === "PHONE_NUMBER" ? phoneNote(outgoing) : "";
+    chat.byReal[key] = { outgoing: outgoing, token: item.placeholder || "", type: type, value: value, note: note };
     chat.byOut[outgoing.toLowerCase()] = { value: value, token: item.placeholder || "", type: type };
     if (type === "PERSON") {
       var realParts = value.trim().split(/\s+/);

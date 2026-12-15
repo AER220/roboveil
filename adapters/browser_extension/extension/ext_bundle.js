@@ -144,38 +144,38 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
   try { document.documentElement.dataset.redactOk = "1"; } catch (e2) {}
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   var LABELS = {
-    PERSON: "NAME",
-    EMAIL_ADDRESS: "EMAIL",
-    PHONE_NUMBER: "PHONE",
-    US_ADDRESS: "ADDRESS",
-    LOCATION: "PLACE",
-    ORGANIZATION: "ORG",
+    PERSON: "Person",
+    EMAIL_ADDRESS: "Email",
+    PHONE_NUMBER: "Phone",
+    US_ADDRESS: "Address",
+    LOCATION: "Place",
+    ORGANIZATION: "Org",
     US_SSN: "SSN",
     ITIN: "ITIN",
-    CREDIT_CARD: "CARD",
+    CREDIT_CARD: "Card",
     CVV: "CVV",
-    ACCOUNT_NUMBER: "BANK",
+    ACCOUNT_NUMBER: "Bank",
     ROUTING: "ROUTING",
     IBAN: "IBAN",
     DATE_OF_BIRTH: "DOB",
-    EXPIRY: "EXP",
-    HEALTH: "HEALTH",
-    SECRET: "SECRET",
-    PASSPORT: "PASSPORT",
-    DRIVERS_LICENSE: "LICENSE",
-    MEDICAL_ID: "MEDICAL",
+    EXPIRY: "Expiry",
+    HEALTH: "Health",
+    SECRET: "Secret",
+    PASSPORT: "Passport",
+    DRIVERS_LICENSE: "License",
+    MEDICAL_ID: "Medical",
     IP_ADDRESS: "IP",
-    EMPLOYEE_ID: "EMPLOYEE",
+    EMPLOYEE_ID: "Employee",
     EIN: "EIN",
-    SALARY: "SALARY",
-    REFERENCE: "REF",
+    SALARY: "Salary",
+    REFERENCE: "Ref",
     PRIVATE_URL: "URL",
-    CONNECTION: "CONN",
-    MEETING: "MEETING",
+    CONNECTION: "Connection",
+    MEETING: "Meeting",
     VIN: "VIN",
     PLATE: "PLATE",
     GPS: "GPS",
-    CUSTOM: "CUSTOM"
+    CUSTOM: "Custom"
   };
 
   var PRIORITY = {
@@ -764,22 +764,49 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return { ok: true, redacted: redacted, counts: counts, added: added, map: memory.map };
   }
 
-  var PLACE = /\[([A-Za-z][A-Za-z0-9]*)_(\d+)\]|\b([A-Za-z][A-Za-z0-9]*)_(\d+)\b/g;
+  var KNOWN = { ssn: "SSN", dob: "DOB", cvv: "CVV", iban: "IBAN", ip: "IP", ein: "EIN", vin: "VIN", id: "ID", itin: "ITIN", url: "URL" };
+
+  function titleType(label) {
+    var raw = String(label || "ID");
+    var low = raw.toLowerCase();
+    if (KNOWN[low]) return KNOWN[low];
+    return low.charAt(0).toUpperCase() + low.slice(1);
+  }
+
+  function tokenKeys(label, num) {
+    var type = titleType(label);
+    var raw = String(label || "");
+    return ["[" + type + "_" + num + "]", "[" + raw + "_" + num + "]", "[" + raw.toUpperCase() + "_" + num + "]"];
+  }
 
   function canonicalToken(label, num) {
-    return "[" + String(label || "").toUpperCase() + "_" + num + "]";
+    return "[" + titleType(label) + "_" + num + "]";
   }
+
+  function lookupToken(map, label, num) {
+    var keys = tokenKeys(label, num);
+    for (var i = 0; i < keys.length; i++) {
+      if (map && Object.prototype.hasOwnProperty.call(map, keys[i])) return keys[i];
+    }
+    return "";
+  }
+
+  var PLACE = /(\*{0,2})\[([A-Za-z][A-Za-z0-9]*)_(\d+)(?::[^\]]*)?\]('s)?(\*{0,2})|\b([A-Za-z][A-Za-z0-9]*)_(\d+)('s)?\b/g;
 
   function placeholderHits(text) {
     var hits = [];
     if (!text) return hits;
-    var re = /\[([A-Za-z][A-Za-z0-9]*)_(\d+)\]|\b([A-Za-z][A-Za-z0-9]*)_(\d+)\b/g;
+    var re = /(\*{0,2})\[([A-Za-z][A-Za-z0-9]*)_(\d+)(?::[^\]]*)?\]('s)?(\*{0,2})|\b([A-Za-z][A-Za-z0-9]*)_(\d+)('s)?\b/g;
     var match;
     while ((match = re.exec(text))) {
+      var label = match[2] || match[6];
+      var num = match[3] || match[7];
       hits.push({
         start: match.index,
         end: match.index + match[0].length,
-        token: canonicalToken(match[1] || match[3], match[2] || match[4]),
+        token: canonicalToken(label, num),
+        label: label,
+        num: num,
         raw: match[0]
       });
       if (match[0].length === 0) re.lastIndex += 1;
@@ -790,9 +817,13 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
   function unmask(text, map) {
     if (!text) return "";
     if (!map) return text;
-    return String(text).replace(PLACE, function (raw, a, b, c, d) {
-      var token = canonicalToken(a || c, b || d);
-      return Object.prototype.hasOwnProperty.call(map, token) ? map[token] : raw;
+    return String(text).replace(PLACE, function (raw, pre, label, num, possessive, post, bareLabel, bareNum, barePoss) {
+      var key = lookupToken(map, label || bareLabel, num || bareNum);
+      if (!key) return raw;
+      var value = map[key];
+      var owned = possessive || barePoss;
+      if (bareLabel) return value + (owned ? "'s" : "");
+      return (pre || "") + value + (owned ? "'s" : "") + (post || "");
     });
   }
 
@@ -822,6 +853,37 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       });
     });
     return next;
+  }
+
+  function revealHtml(html, map, unresolved) {
+    var source = String(html || "");
+    if (!source) return "";
+    return source.replace(/>([^<]+)</g, function (all, text) {
+      return ">" + rewritePiece(text, map, unresolved) + "<";
+    });
+  }
+
+  function rewritePiece(text, map, unresolved) {
+    placeholderHits(text).forEach(function (hit) {
+      if (!lookupToken(map, hit.label, hit.num)) unresolved.push(hit.raw);
+    });
+    return revealText(text, map || {});
+  }
+
+  function rewriteClipboard(plain, html, map) {
+    var unresolved = [];
+    var plainOut = rewritePiece(plain || "", map, unresolved);
+    var htmlOut = html ? revealHtml(html, map, unresolved) : "";
+    if (!htmlOut) htmlOut = plainOut;
+    var seen = {};
+    var unique = [];
+    unresolved.forEach(function (token) {
+      if (!seen[token]) {
+        seen[token] = 1;
+        unique.push(token);
+      }
+    });
+    return { plain: plainOut, html: htmlOut, unresolved: unique };
   }
 
   function worthScanning(value) {
@@ -976,10 +1038,183 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     stabilize: stabilize,
     unmask: unmask,
     revealText: revealText,
+    rewriteClipboard: rewriteClipboard,
     matchCase: matchCase,
     placeholderHits: placeholderHits,
     rewritePayload: rewritePayload
   };
+});
+
+/* hints.js */
+/* Safe hints for Smart Tags. A hint may use only words already in the
+   message, and it must not name the person, the street, or a work domain. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof document === "undefined" && typeof module !== "undefined" && module.exports) module.exports = api;
+  root.RoboVeilHints = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  var REL = ["cousin", "mom", "dad", "mother", "father", "brother", "sister", "wife", "husband", "boss", "manager", "coworker", "friend", "client", "doctor", "professor", "teacher"];
+  var FREE = { gmail: "Gmail", yahoo: "Yahoo", outlook: "Outlook", hotmail: "Hotmail", icloud: "iCloud", aol: "AOL", proton: "Proton", protonmail: "Proton" };
+  var CODES = {
+    "1": "US", "20": "Egypt", "27": "South Africa", "33": "France", "34": "Spain", "39": "Italy",
+    "44": "UK", "49": "Germany", "52": "Mexico", "55": "Brazil", "61": "Australia", "63": "Philippines",
+    "81": "Japan", "86": "China", "91": "India", "233": "Ghana", "234": "Nigeria", "237": "Cameroon",
+    "254": "Kenya"
+  };
+
+  function calling(digits) {
+    for (var len = 3; len >= 1; len--) {
+      var code = digits.slice(0, len);
+      if (CODES[code] && digits.length - len >= 4) return { code: code, name: CODES[code], national: digits.slice(len) };
+    }
+    return null;
+  }
+
+  function phoneInfo(value) {
+    var raw = String(value || "");
+    var digits = raw.replace(/\D/g, "");
+    if (/^\s*00/.test(raw)) digits = digits.slice(2);
+    var info = null;
+    if (/^\s*\+/.test(raw) || /^\s*00/.test(raw)) info = calling(digits);
+    else if (digits.length === 11 && digits.charAt(0) === "1") info = { code: "1", name: "US", national: digits.slice(1) };
+    else if (digits.length === 10) info = { code: "1", name: "US", national: digits };
+    if (!info) return null;
+    var mobile = false;
+    if (info.name === "Cameroon" && /^6/.test(info.national)) mobile = true;
+    if (info.name === "UK" && /^7/.test(info.national)) mobile = true;
+    if (info.name === "Nigeria" && /^[789]/.test(info.national)) mobile = true;
+    return { name: info.name, mobile: mobile };
+  }
+
+  function relationship(text, value) {
+    var at = String(text).toLowerCase().indexOf(String(value || "").toLowerCase());
+    var windowText = at >= 0 ? String(text).slice(Math.max(0, at - 80), at) : String(text);
+    var low = windowText.toLowerCase();
+    var found = "";
+    var foundAt = -1;
+    REL.forEach(function (word) {
+      var i = low.lastIndexOf(word);
+      if (i >= foundAt) {
+        foundAt = i;
+        found = word;
+      }
+    });
+    if (found && foundAt >= 0) return found;
+    if (/\b(?:my name is|i am|i'm|this is)\b/.test(low)) return "me";
+    return "";
+  }
+
+  function nearbyPlace(text, value) {
+    var source = String(text || "");
+    var at = source.toLowerCase().indexOf(String(value || "").toLowerCase());
+    if (at < 0) return "";
+    var slice = source.slice(Math.max(0, at - 48), Math.min(source.length, at + String(value).length + 48));
+    var match = slice.match(/\b(?:in|from|at|near)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/);
+    if (!match) return "";
+    var place = match[1];
+    if (place.toLowerCase() === String(value).toLowerCase()) return "";
+    if (String(value).toLowerCase().indexOf(place.toLowerCase()) >= 0) return "";
+    return place;
+  }
+
+  function emailHint(value) {
+    var parts = String(value || "").split("@");
+    if (parts.length < 2) return "";
+    var domain = parts[1].toLowerCase();
+    if (/^example\.(com|org|net)$/.test(domain)) return "personal";
+    var host = domain.split(".")[0];
+    if (FREE[host]) return "personal " + FREE[host];
+    return "work";
+  }
+
+  function ageHint(value, now) {
+    var m = String(value || "").match(/(\d{1,4})\D+(\d{1,2})\D+(\d{1,4})/);
+    if (!m) return "";
+    var a = parseInt(m[1], 10);
+    var b = parseInt(m[2], 10);
+    var c = parseInt(m[3], 10);
+    var year;
+    var month;
+    var day;
+    if (m[1].length === 4) { year = a; month = b; day = c; }
+    else if (String(m[3]).length === 4) { month = a; day = b; year = c; }
+    else return "";
+    var when = now ? new Date(now) : new Date();
+    var years = when.getUTCFullYear() - year;
+    var cm = when.getUTCMonth() + 1;
+    var cd = when.getUTCDate();
+    if (cm < month || (cm === month && cd < day)) years -= 1;
+    if (years < 0 || years > 120) return "";
+    return "age " + years;
+  }
+
+  function addressHint(value) {
+    var matches = String(value || "").match(/[A-Z][A-Za-z.'-]+,\s*[A-Z]{2}\b/g);
+    if (!matches || !matches.length) return "";
+    return matches[matches.length - 1].replace(/\s+/g, " ");
+  }
+
+  function cardHint(value) {
+    var digits = String(value || "").replace(/\D/g, "");
+    var brands = { "3": "Amex", "4": "Visa", "5": "Mastercard", "6": "Discover" };
+    return brands[digits.charAt(0)] || "";
+  }
+
+  function secretHint(provider) {
+    var text = String(provider || "").trim();
+    if (!text) return "";
+    if (/key$/i.test(text)) return text;
+    return text + " key";
+  }
+
+  function clean(hint, allowAge) {
+    var text = String(hint || "").replace(/\s+/g, " ").trim();
+    if (!text) return "";
+    if (allowAge && /^age \d{1,3}$/.test(text)) return text;
+    return text.replace(/\d/g, "").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s+/g, " ").replace(/^,|,$/g, "").trim();
+  }
+
+  function derive(input) {
+    input = input || {};
+    var type = input.entityType || input.type || "";
+    var value = String(input.value || "");
+    var text = String(input.text || "");
+    var level = input.level || "light";
+    if (level === "off") return "";
+    var hint = "";
+    if (type === "PERSON") {
+      var bits = [];
+      var rel = relationship(text, value);
+      var place = nearbyPlace(text, value);
+      if (rel) bits.push(rel);
+      if (place) bits.push(place);
+      hint = (level === "rich" ? bits : bits.slice(0, 2)).join(", ");
+    } else if (type === "PHONE_NUMBER") {
+      var info = phoneInfo(value);
+      if (info) hint = info.mobile ? info.name + " mobile" : info.name;
+    } else if (type === "EMAIL_ADDRESS") {
+      hint = emailHint(value);
+    } else if (type === "DATE_OF_BIRTH") {
+      hint = ageHint(value, input.now);
+    } else if (type === "US_ADDRESS" || type === "LOCATION") {
+      hint = addressHint(value);
+    } else if (type === "CREDIT_CARD") {
+      hint = cardHint(value);
+    } else if (type === "SECRET") {
+      hint = secretHint(input.provider);
+    }
+    return clean(hint, type === "DATE_OF_BIRTH");
+  }
+
+  function formatTag(token, hint, level) {
+    var base = String(token || "");
+    if (!base) return "";
+    if (level === "off" || !hint) return base;
+    var inner = base.charAt(0) === "[" ? base.slice(1, -1) : base;
+    return "[" + inner + ": " + hint + "]";
+  }
+
+  return { derive: derive, formatTag: formatTag, clean: clean };
 });
 
 /* standin.js */
@@ -1071,9 +1306,22 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return joined;
   }
 
+  function isUsPhone(value, digits) {
+    if (/^\s*\+1(?:\D|$)/.test(value) || /^\s*001(?:\D|$)/.test(value)) return true;
+    if (!/^\s*(\+|00)/.test(value) && (digits.length === 10 || (digits.length === 11 && digits.charAt(0) === "1"))) return true;
+    return false;
+  }
+
   function makePhone(value, chat) {
     var digits = String(value).replace(/\D/g, "");
     if (digits.length < 8) return "";
+    if (isUsPhone(value, digits)) {
+      var areas = ["202", "212", "312", "415", "617", "206", "305", "404", "503", "702"];
+      var area = areas[hash(value + "\n" + chat.seed) % areas.length];
+      var line = 100 + (hash(value + "\nline\n" + chat.seed) % 100);
+      var line4 = "0" + String(line);
+      return "(" + area + ") 555-" + line4;
+    }
     var body = digits;
     var prefix = 0;
     if (/^\s*00/.test(value)) {
@@ -1082,8 +1330,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     }
     var keep = prefix;
     if (/^\s*\+/.test(value) || /^\s*00/.test(value)) keep += countryLen(body);
-    else if (digits.length === 11 && digits.charAt(0) === "1") keep = 4;
-    else if (digits.length === 10) keep = 3;
+    else keep = Math.min(3, digits.length);
     var next = digits.split("");
     var seed = hash(value + "\n" + chat.seed);
     for (var i = keep; i < next.length; i++) {
@@ -1097,9 +1344,11 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
   }
 
   function makeEmail(value, chat) {
+    var domains = ["example.com", "example.org", "example.net"];
     var n = (hash(value + "\n" + chat.seed) % 9000) + 1000;
-    var email = "member" + n + "@example.com";
-    if (email.toLowerCase() === String(value).toLowerCase()) email = "member" + (n + 1) + "@example.com";
+    var domain = domains[hash(value + "\n" + chat.seed + "\nd") % domains.length];
+    var email = "member" + n + "@" + domain;
+    if (email.toLowerCase() === String(value).toLowerCase()) email = "member" + (n + 1) + "@" + domain;
     return email;
   }
 
@@ -1218,16 +1467,81 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return "";
   }
 
-  function standinFor(item, chat) {
+  function wordParts(text) {
+    return String(text || "").toLowerCase().match(/[a-z0-9]{2,}/g) || [];
+  }
+
+  function blockWords(chat, value, type) {
+    var words = Object.create(null);
+    function add(text) {
+      wordParts(text).forEach(function (part) { words[part] = 1; });
+    }
+    if (type === "EMAIL_ADDRESS") add(String(value).split("@")[0]);
+    else if (type === "PHONE_NUMBER") {
+      var digits = String(value).replace(/\D/g, "");
+      var keep = /^\s*00/.test(value) ? 2 : 0;
+      if (/^\s*\+|^\s*00/.test(value)) keep += countryLen(digits.slice(keep));
+      else if (isUsPhone(value, digits)) keep = digits.length === 11 ? 1 : 0;
+      add(digits.slice(keep));
+    } else add(value);
+    Object.keys(chat.byReal || {}).forEach(function (key) {
+      add(chat.byReal[key].value);
+      add(chat.byReal[key].outgoing);
+    });
+    Object.keys(chat.parts || {}).forEach(function (part) { words[part] = 1; });
+    return words;
+  }
+
+  function collides(candidate, value, words, contextText) {
+    if (!candidate) return true;
+    var low = String(candidate).toLowerCase();
+    if (low === String(value || "").trim().toLowerCase()) return true;
+    var skip = { example: 1, com: 1, org: 1, net: 1 };
+    var parts = wordParts(candidate);
+    for (var i = 0; i < parts.length; i++) {
+      if (skip[parts[i]]) continue;
+      if (words[parts[i]]) return true;
+    }
+    var ctx = String(contextText || "");
+    if (!ctx) return false;
+    if (ctx.toLowerCase().indexOf(low) >= 0) return true;
+    for (var j = 0; j < parts.length; j++) {
+      if (parts[j].length < 4) continue;
+      var re = new RegExp("\\b" + parts[j].replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i");
+      if (re.test(ctx)) return true;
+    }
+    return false;
+  }
+
+  function phoneNote(outgoing) {
+    return /555[\s.\-]*01\d{2}\b/.test(outgoing) ? "" : "Stand-in";
+  }
+
+  function standinFor(item, chat, contextText) {
     item = item || {};
     var value = String(item.value || "");
     var type = item.entityType || "";
     if (!value || type === "SECRET") return "";
     var key = type + "\n" + value;
-    if (chat.byReal[key]) return chat.byReal[key].outgoing;
-    var outgoing = make(type, value, chat);
-    if (!outgoing || outgoing.toLowerCase() === value.trim().toLowerCase()) return "";
-    chat.byReal[key] = { outgoing: outgoing, token: item.placeholder || "", type: type, value: value };
+    if (chat.byReal[key] && chat.byReal[key].outgoing && chat.byReal[key].outgoing.charAt(0) !== "[") {
+      if (item.placeholder) chat.byReal[key].token = item.placeholder;
+      return chat.byReal[key].outgoing;
+    }
+    var words = blockWords(chat, value, type);
+    var saved = chat.seed;
+    var outgoing = "";
+    for (var attempt = 0; attempt < 16; attempt++) {
+      chat.seed = (saved + attempt * 997) >>> 0;
+      var candidate = make(type, value, chat);
+      if (!collides(candidate, value, words, contextText)) {
+        outgoing = candidate;
+        break;
+      }
+    }
+    chat.seed = saved;
+    if (!outgoing) return "";
+    var note = type === "PHONE_NUMBER" ? phoneNote(outgoing) : "";
+    chat.byReal[key] = { outgoing: outgoing, token: item.placeholder || "", type: type, value: value, note: note };
     chat.byOut[outgoing.toLowerCase()] = { value: value, token: item.placeholder || "", type: type };
     if (type === "PERSON") {
       var realParts = value.trim().split(/\s+/);
@@ -1261,6 +1575,205 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     standinFor: standinFor,
     screenMap: screenMap,
     luhnOk: luhnOk
+  };
+});
+
+/* book.js */
+/* Identity book. One stand-in and one placeholder number per real value.
+   The saved form is AES-GCM ciphertext. Real values are not written in the clear. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof document === "undefined" && typeof module !== "undefined" && module.exports) module.exports = api;
+  root.RoboVeilBook = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  var ITERATIONS = 100000;
+
+  function emptyBook() {
+    var seed = 2166136261;
+    try {
+      var buf = new Uint8Array(4);
+      crypto.getRandomValues(buf);
+      seed = (buf[0] << 24) + (buf[1] << 16) + (buf[2] << 8) + buf[3];
+    } catch (err) { seed = 2166136261; }
+    var offset = (seed % 700) - 350;
+    if (offset === 0) offset = 17;
+    return { version: 1, seed: seed >>> 0, offset: offset, byReal: {}, byOut: {}, parts: {}, counters: {} };
+  }
+
+  function b64(bytes) {
+    var arr = new Uint8Array(bytes);
+    var bin = "";
+    for (var i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+    return btoa(bin);
+  }
+
+  function fromB64(text) {
+    var bin = atob(text);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function encode(text) {
+    return new TextEncoder().encode(text);
+  }
+
+  async function createKey() {
+    var key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+    var raw = await crypto.subtle.exportKey("raw", key);
+    return b64(raw);
+  }
+
+  async function importKey(keyB64) {
+    return crypto.subtle.importKey("raw", fromB64(keyB64), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  }
+
+  async function encrypt(book, keyB64) {
+    var key = await importKey(keyB64);
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, encode(JSON.stringify(book)));
+    return { iv: b64(iv), data: b64(cipher) };
+  }
+
+  async function decrypt(payload, keyB64) {
+    var key = await importKey(keyB64);
+    var plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(payload.iv) }, key, fromB64(payload.data));
+    var book = JSON.parse(new TextDecoder().decode(plain));
+    book.byReal = book.byReal || {};
+    book.byOut = book.byOut || {};
+    book.parts = book.parts || {};
+    book.counters = book.counters || {};
+    return book;
+  }
+
+  async function derive(passphrase, salt) {
+    var base = await crypto.subtle.importKey("raw", encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: salt, iterations: ITERATIONS, hash: "SHA-256" },
+      base,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"]
+    );
+  }
+
+  async function wrapKey(keyB64, passphrase) {
+    var salt = crypto.getRandomValues(new Uint8Array(16));
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var kek = await derive(passphrase, salt);
+    var wrapped = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, kek, encode(keyB64));
+    return { salt: b64(salt), iv: b64(iv), data: b64(wrapped) };
+  }
+
+  async function unwrapKey(wrap, passphrase) {
+    var kek = await derive(passphrase, fromB64(wrap.salt));
+    var plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(wrap.iv) }, kek, fromB64(wrap.data));
+    return new TextDecoder().decode(plain);
+  }
+
+  function rebuildParts(book) {
+    book.parts = {};
+    book.byOut = {};
+    Object.keys(book.byReal).forEach(function (id) {
+      var row = book.byReal[id];
+      if (row.outgoing) book.byOut[String(row.outgoing).toLowerCase()] = { value: row.value, token: row.token || "", type: row.type };
+      if (row.type === "PERSON" && row.outgoing && row.outgoing.charAt(0) !== "[") {
+        var realParts = String(row.value).trim().split(/\s+/);
+        var fakeParts = String(row.outgoing).trim().split(/\s+/);
+        for (var i = 0; i < realParts.length && i < fakeParts.length; i++) {
+          var part = fakeParts[i].toLowerCase();
+          if (!book.parts[part]) book.parts[part] = realParts[i];
+        }
+      }
+    });
+  }
+
+  function forget(book, id) {
+    if (!book.byReal[id]) return false;
+    delete book.byReal[id];
+    rebuildParts(book);
+    return true;
+  }
+
+  function rows(book) {
+    return Object.keys(book.byReal || {}).map(function (id) {
+      var row = book.byReal[id];
+      return {
+        id: id,
+        entityType: row.type || "ID",
+        value: row.value,
+        outgoing: row.outgoing,
+        placeholder: row.token || "",
+        note: row.note || ""
+      };
+    });
+  }
+
+  function migrate(book, session) {
+    var changed = false;
+    session = session || {};
+    var chats = session.chats || {};
+    Object.keys(chats).forEach(function (chatId) {
+      var chat = chats[chatId] || {};
+      Object.keys(chat.byReal || {}).forEach(function (id) {
+        if (!book.byReal[id]) {
+          book.byReal[id] = chat.byReal[id];
+          changed = true;
+        }
+      });
+    });
+    var map = session.map || {};
+    var types = session.types || {};
+    Object.keys(map).forEach(function (token) {
+      var value = map[token];
+      var type = types[token] || "ID";
+      var id = type + "\n" + value;
+      if (!book.byReal[id]) {
+        book.byReal[id] = { outgoing: token, token: token, type: type, value: value, note: "" };
+        changed = true;
+      } else if (!book.byReal[id].token) {
+        book.byReal[id].token = token;
+        changed = true;
+      }
+    });
+    if (changed) rebuildParts(book);
+    return changed;
+  }
+
+  function exportFile(payload) {
+    return JSON.stringify({ format: "roboveil-identity-book", version: 1, iv: payload.iv, data: payload.data });
+  }
+
+  function parseFile(text) {
+    var body = JSON.parse(text);
+    if (!body || body.format !== "roboveil-identity-book" || !body.iv || !body.data) throw new Error("backup");
+    return { iv: body.iv, data: body.data };
+  }
+
+  function merge(book, incoming) {
+    Object.keys(incoming.byReal || {}).forEach(function (id) {
+      if (!book.byReal[id]) book.byReal[id] = incoming.byReal[id];
+    });
+    Object.keys(incoming.counters || {}).forEach(function (label) {
+      book.counters[label] = Math.max(book.counters[label] || 0, incoming.counters[label] || 0);
+    });
+    rebuildParts(book);
+  }
+
+  return {
+    emptyBook: emptyBook,
+    createKey: createKey,
+    encrypt: encrypt,
+    decrypt: decrypt,
+    wrapKey: wrapKey,
+    unwrapKey: unwrapKey,
+    forget: forget,
+    rows: rows,
+    migrate: migrate,
+    exportFile: exportFile,
+    parseFile: parseFile,
+    merge: merge,
+    rebuildParts: rebuildParts
   };
 });
 
@@ -1299,6 +1812,7 @@ not touch the DOM, so the node tests can run them.
 
   function isComposer(el) {
     if (!el || !el.tagName) return false;
+    if (el.getAttribute && el.getAttribute("data-roboveil-keep") != null) return false;
     var tag = el.tagName;
     if (tag === "TEXTAREA") return true;
     if (tag === "INPUT") {
@@ -1835,9 +2349,10 @@ not touch the DOM, so the node tests can run them.
     [
       "Protect what I send: block a message that still has personal details.",
       "Show real values in chat: you see the real text. The model still got the stand-in or placeholder.",
-      "Stand-ins: a consistent fake so the chat stays useful.",
-      "Placeholders: labels like [NAME_1].",
-      "Remember on this computer: keep stand-ins after the browser closes. Off unless you turn it on."
+      "Smart tags: a label like [Person_1: cousin]. The hint is not the real name.",
+      "Stand-ins: a consistent fake, optional. Secrets stay as tags.",
+      "Identity book: one number for each real detail, on this computer only, for every chat and every site.",
+      "Copy real details: a copy from a reply puts the real text on this computer's clipboard."
     ].forEach(function (line) { helpBox.appendChild(el("p", "hint", line)); });
     var tab = el("button", "tab", "RoboVeil");
     tab.type = "button";
@@ -1857,21 +2372,56 @@ not touch the DOM, so the node tests can run them.
     swapInput.checked = true;
     swapRow.appendChild(swapInput);
     var modeRow = el("div", "mode");
-    var standBtn = el("button", "modebtn on", "Stand-ins");
+    var smartBtn = el("button", "modebtn on", "Smart tags");
+    smartBtn.type = "button";
+    smartBtn.id = "rv-smart";
+    var standBtn = el("button", "modebtn", "Stand-ins");
     standBtn.type = "button";
     standBtn.id = "rv-standin";
-    var placeBtn = el("button", "modebtn", "Placeholders");
-    placeBtn.type = "button";
-    placeBtn.id = "rv-placeholder";
+    modeRow.appendChild(smartBtn);
     modeRow.appendChild(standBtn);
-    modeRow.appendChild(placeBtn);
-    var rememberRow = el("label", "row");
-    rememberRow.appendChild(el("span", "", "Remember on this computer"));
-    var rememberInput = el("input");
-    rememberInput.type = "checkbox";
-    rememberInput.id = "rv-remember";
-    rememberRow.appendChild(rememberInput);
+    var modeTip = el("p", "hint", "For medical, legal, or money questions, turn hints off.");
+    var hintRow = el("div", "mode");
+    ["off", "light", "rich"].forEach(function (level) {
+      var btn = el("button", "modebtn" + (level === "light" ? " on" : ""), level.charAt(0).toUpperCase() + level.slice(1));
+      btn.type = "button";
+      btn.id = "rv-hint-" + level;
+      btn.addEventListener("click", function () {
+        state.hintLevel = level;
+        paint();
+        if (handlers && handlers.onHintLevel) handlers.onHintLevel(level);
+      });
+      hintRow.appendChild(btn);
+    });
+    var copyRow = el("label", "row");
+    copyRow.appendChild(el("span", "", "Copy real details"));
+    var copyInput = el("input");
+    copyInput.type = "checkbox";
+    copyInput.id = "rv-copy";
+    copyInput.checked = true;
+    copyRow.appendChild(copyInput);
     var hiddenBox = el("div", "hidden");
+    var bookBox = el("details", "words");
+    bookBox.appendChild(el("summary", "", "Identity book"));
+    bookBox.appendChild(el("p", "hint", "One number for each real detail, on this computer only, for every chat and every site. Forget removes a row. Old chats will then show the tag."));
+    var bookSearch = el("input", "term");
+    bookSearch.type = "search";
+    bookSearch.placeholder = "Search the book";
+    bookSearch.setAttribute("aria-label", "Search the identity book");
+    var bookList = el("div");
+    var exportBtn = el("button", "link", "Export encrypted backup");
+    exportBtn.type = "button";
+    var importBtn = el("button", "link", "Import backup");
+    importBtn.type = "button";
+    var importFile = el("input");
+    importFile.type = "file";
+    importFile.accept = "application/json,.json";
+    importFile.hidden = true;
+    bookBox.appendChild(bookSearch);
+    bookBox.appendChild(bookList);
+    bookBox.appendChild(exportBtn);
+    bookBox.appendChild(importBtn);
+    bookBox.appendChild(importFile);
     var list = el("div", "sends");
     var recent = el("details", "recent");
     recent.appendChild(el("summary", "", "Recent sends"));
@@ -1890,7 +2440,9 @@ not touch the DOM, so the node tests can run them.
     card.appendChild(protect);
     card.appendChild(swapRow);
     card.appendChild(modeRow);
-    card.appendChild(rememberRow);
+    card.appendChild(modeTip);
+    card.appendChild(hintRow);
+    card.appendChild(copyRow);
     var words = el("details", "words");
     var summary = el("summary", "", "Custom words");
     var company = el("input", "term");
@@ -1915,6 +2467,7 @@ not touch the DOM, so the node tests can run them.
     words.appendChild(customBox);
     words.appendChild(saveWords);
     card.appendChild(hiddenBox);
+    card.appendChild(bookBox);
     card.appendChild(tools);
     card.appendChild(recent);
     card.appendChild(words);
@@ -1923,7 +2476,7 @@ not touch the DOM, so the node tests can run them.
     shadow.appendChild(card);
     (parent || document.documentElement).appendChild(host);
 
-    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "standin", remember: false, help: false, confirmSend: false, count: 0, sends: [], hidden: [], revealed: {} };
+    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "smart", hintLevel: "light", copyReal: true, help: false, confirmSend: false, count: 0, sends: [], hidden: [], revealed: {} };
     var place = { x: null, y: null, docked: false };
     var dragging = false;
 
@@ -1964,10 +2517,46 @@ not touch the DOM, so the node tests can run them.
         : (state.mode === "core"
           ? "Local app is on. It catches more than built-in mode."
           : "Built-in mode catches common names, addresses, and keys. Stand-ins are consistent fakes so the chat stays useful.");
+      smartBtn.className = "modebtn" + (state.style !== "standin" ? " on" : "");
       standBtn.className = "modebtn" + (state.style === "standin" ? " on" : "");
-      placeBtn.className = "modebtn" + (state.style === "placeholder" ? " on" : "");
-      rememberInput.checked = state.remember;
+      ["off", "light", "rich"].forEach(function (level) {
+        var btn = shadow.getElementById("rv-hint-" + level);
+        if (btn) btn.className = "modebtn" + (state.hintLevel === level ? " on" : "");
+      });
+      copyInput.checked = state.copyReal !== false;
+      hintRow.style.display = state.style === "standin" ? "none" : "flex";
       helpBox.hidden = !state.help;
+      bookList.textContent = "";
+      var query = (bookSearch.value || "").toLowerCase();
+      (state.book || []).filter(function (item) {
+        var blob = ((item.outgoing || "") + " " + (item.placeholder || "") + " " + (item.hint || "") + " " + (item.entityType || "")).toLowerCase();
+        return !query || blob.indexOf(query) >= 0;
+      }).forEach(function (item) {
+        var row = el("div", "hrow");
+        row.appendChild(el("span", "chip " + chipClass(item.entityType), item.placeholder || item.outgoing || ""));
+        var hintInput = el("input", "term");
+        hintInput.value = item.hint || "";
+        hintInput.setAttribute("aria-label", "Hint for " + (item.placeholder || "tag"));
+        hintInput.addEventListener("change", function () {
+          if (handlers && handlers.onHint) handlers.onHint(item.id, hintInput.value);
+        });
+        var eye = el("button", "tiny", state.revealed[item.id] ? (item.value || "") : "Show");
+        eye.type = "button";
+        eye.addEventListener("click", function () {
+          state.revealed[item.id] = !state.revealed[item.id];
+          paint();
+        });
+        var forget = el("button", "tiny", "Forget");
+        forget.type = "button";
+        forget.title = "Old chats will then show the tag.";
+        forget.addEventListener("click", function () {
+          if (handlers && handlers.onForget) handlers.onForget(item.id);
+        });
+        row.appendChild(hintInput);
+        row.appendChild(eye);
+        row.appendChild(forget);
+        bookList.appendChild(row);
+      });
       hiddenBox.textContent = "";
       hiddenBox.appendChild(el("h3", "", "Hidden in this chat"));
       if (!state.hidden.length) hiddenBox.appendChild(el("p", "empty", "Nothing hidden yet."));
@@ -1991,6 +2580,8 @@ not touch the DOM, so the node tests can run them.
             state.revealed[id] = !state.revealed[id];
             paint();
           });
+          if (item.note) row.appendChild(el("span", "hint", item.note));
+          if (item.hint) row.appendChild(el("span", "hint", item.hint));
           row.appendChild(chip);
           row.appendChild(eye);
           group.appendChild(row);
@@ -2139,19 +2730,32 @@ not touch the DOM, so the node tests can run them.
       state.help = !state.help;
       paint();
     });
+    smartBtn.addEventListener("click", function () {
+      state.style = "smart";
+      paint();
+      if (handlers && handlers.onStyle) handlers.onStyle("smart");
+    });
     standBtn.addEventListener("click", function () {
       state.style = "standin";
       paint();
       if (handlers && handlers.onStyle) handlers.onStyle("standin");
     });
-    placeBtn.addEventListener("click", function () {
-      state.style = "placeholder";
-      paint();
-      if (handlers && handlers.onStyle) handlers.onStyle("placeholder");
+    copyInput.addEventListener("change", function () {
+      state.copyReal = copyInput.checked;
+      if (handlers && handlers.onCopy) handlers.onCopy(state.copyReal);
     });
-    rememberInput.addEventListener("change", function () {
-      state.remember = rememberInput.checked;
-      if (handlers && handlers.onRemember) handlers.onRemember(state.remember);
+    exportBtn.addEventListener("click", function () {
+      if (handlers && handlers.onExport) handlers.onExport();
+    });
+    importBtn.addEventListener("click", function () { importFile.click(); });
+    importFile.addEventListener("change", function () {
+      var file = importFile.files && importFile.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        if (handlers && handlers.onImport) handlers.onImport(String(reader.result || ""));
+      };
+      reader.readAsText(file);
     });
     saveWords.addEventListener("click", function () {
       if (handlers && handlers.onCustom) {
@@ -2168,9 +2772,11 @@ not touch the DOM, so the node tests can run them.
       state.mode = next.mode || "builtin";
       state.count = next.sessionCount || 0;
       state.sends = next.sends || [];
-      state.style = next.style === "placeholder" ? "placeholder" : (next.style || state.style);
-      state.remember = next.rememberMaps === true;
+      state.style = next.style === "standin" ? "standin" : "smart";
+      state.hintLevel = next.hintLevel === "off" || next.hintLevel === "rich" ? next.hintLevel : "light";
+      state.copyReal = next.copyReal !== false;
       state.hidden = next.hidden || state.hidden;
+      state.book = next.book || state.book;
       if (next.place && !dragging) {
         place.x = typeof next.place.x === "number" ? next.place.x : place.x;
         place.y = typeof next.place.y === "number" ? next.place.y : place.y;
@@ -2217,6 +2823,7 @@ not touch the DOM, so the node tests can run them.
   if (!DEMO && !CHAT && !HARNESS && !MAIL) return;
 
   var swap = true;
+  var copyReal = true;
   var shieldOn = true;
   var lastMap = {};
   var lastJob = null;
@@ -2243,6 +2850,7 @@ not touch the DOM, so the node tests can run them.
     RoboVeilApi.sendMessage({ type: "status", chat: chatKey() }).then(function (status) {
       if (!status) return;
       swap = status.swap !== false;
+      copyReal = status.copyReal !== false;
       lastMap = {};
       if (status.positions && status.positions[location.host]) status.place = status.positions[location.host];
       shieldOn = status.enabled !== false;
@@ -2322,16 +2930,27 @@ not touch the DOM, so the node tests can run them.
     if (data.kind === "note") {
       if (lastJob) record(lastJob, false);
       reply({});
+      return;
+    }
+    if (data.kind === "copy-rewrite") {
+      if (!copyReal) {
+        reply({ ok: true, wrote: false });
+        return;
+      }
+      var rewritten = RoboVeilRedact.rewriteClipboard(data.text || "", data.html || "", lastMap);
+      putClipboard(rewritten.plain);
+      if (rewritten.unresolved.length) showToast("Some details in the copy could not be restored. They are still marked.");
+      reply({ ok: true, wrote: true });
     }
   });
 
   function chipColor(token) {
     var label = String(token || "").replace(/[\[\]]/g, "").split("_")[0];
-    if (label === "NAME") return ["#1e3a8a", "#dbeafe"];
-    if (label === "EMAIL") return ["#5b21b6", "#ede9fe"];
-    if (label === "PHONE") return ["#92400e", "#fef3c7"];
-    if (label === "ADDRESS" || label === "PLACE") return ["#065f46", "#d1fae5"];
-    if (label === "SECRET" || label === "SSN" || label === "CARD" || label === "CVV") return ["#ffffff", "#9f1239"];
+    if (label === "Person" || label === "NAME") return ["#1e3a8a", "#dbeafe"];
+    if (label === "Email" || label === "EMAIL") return ["#5b21b6", "#ede9fe"];
+    if (label === "Phone" || label === "PHONE") return ["#92400e", "#fef3c7"];
+    if (label === "Address" || label === "ADDRESS" || label === "Place") return ["#065f46", "#d1fae5"];
+    if (label === "Secret" || label === "SSN" || label === "Card" || label === "CVV" || label === "SECRET") return ["#ffffff", "#9f1239"];
     return ["#9f1239", "#ffe4e6"];
   }
 
@@ -2453,12 +3072,82 @@ not touch the DOM, so the node tests can run them.
     return roots;
   }
 
+  function showToast(text) {
+    var old = document.getElementById("roboveil-toast");
+    if (old) old.remove();
+    var toast = document.createElement("div");
+    toast.id = "roboveil-toast";
+    toast.setAttribute("data-roboveil-keep", "1");
+    toast.textContent = text;
+    toast.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;max-width:420px;padding:10px 14px;border-radius:12px;background:#9f1239;color:#fff;font:600 14px/1.4 Segoe UI,Helvetica,sans-serif;box-shadow:0 10px 24px rgba(0,0,0,.2);";
+    document.documentElement.appendChild(toast);
+    setTimeout(function () { if (toast.parentNode) toast.remove(); }, 4200);
+  }
+
+  function putClipboard(text) {
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("data-roboveil-keep", "1");
+    area.style.cssText = "position:fixed;left:-9999px;top:0;";
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    try { document.execCommand("copy"); } catch (err) { /* the button click still tried */ }
+    area.remove();
+  }
+
+  function selectionInMessage(sel) {
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
+    var node = sel.anchorNode;
+    var el = node && node.nodeType === 1 ? node : node && node.parentElement;
+    if (!el || !el.closest) return false;
+    if (el.closest("#prompt, #prompt-textarea, #paste-box, #roboveil-root, #roboveil-toast")) return false;
+    return !!el.closest("[data-message-author-role], #screen, #reply-wire, .markdown");
+  }
+
+  function attachCopyButtons() {
+    document.querySelectorAll("[data-message-author-role='assistant']").forEach(function (node) {
+      if (node.querySelector(":scope > .rv-copy")) return;
+      if (node.closest("#prompt, #prompt-textarea, #roboveil-root")) return;
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "rv-copy";
+      btn.textContent = "Copy with real details";
+      btn.style.cssText = "display:inline-block;margin:8px 0 0;border:0;border-radius:999px;padding:4px 10px;background:#0c1424;color:#fff;font:700 12px/1.2 Segoe UI,Helvetica,sans-serif;cursor:pointer;";
+      btn.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var plain = (node.innerText || "").replace("Copy with real details", "").trim();
+        var rewritten = RoboVeilRedact.rewriteClipboard(plain, "", copyReal ? lastMap : null);
+        putClipboard(copyReal ? rewritten.plain : plain);
+        if (copyReal && rewritten.unresolved.length) showToast("Some details in the copy could not be restored. They are still marked.");
+      });
+      node.appendChild(btn);
+    });
+  }
+
   function redrawScreen() {
     if (!lastMap || painting) return;
     painting = true;
-    try { messageRoots().forEach(decorateRoot); }
-    finally { painting = false; }
+    try {
+      messageRoots().forEach(decorateRoot);
+      attachCopyButtons();
+    } finally { painting = false; }
   }
+
+  document.addEventListener("copy", function (ev) {
+    if (!copyReal) return;
+    if (!selectionInMessage(window.getSelection())) return;
+    var plain = window.getSelection().toString();
+    if (!plain) return;
+    var rewritten = RoboVeilRedact.rewriteClipboard(plain, "", lastMap);
+    ev.preventDefault();
+    if (ev.clipboardData) {
+      ev.clipboardData.setData("text/plain", rewritten.plain);
+      ev.clipboardData.setData("text/html", rewritten.html);
+    }
+    if (rewritten.unresolved.length) showToast("Some details in the copy could not be restored. They are still marked.");
+  }, true);
 
   function flipAll(show) {
     document.querySelectorAll("button.rv-chip").forEach(function (btn) {
@@ -2532,7 +3221,7 @@ not touch the DOM, so the node tests can run them.
       real.textContent = part.item.value;
       var hold = document.createElement("span");
       hold.className = "face hold";
-      hold.textContent = part.item.placeholder;
+      hold.textContent = part.item.outgoing || part.item.placeholder;
       chip.appendChild(real);
       chip.appendChild(hold);
       host.appendChild(chip);
@@ -2721,6 +3410,37 @@ not touch the DOM, so the node tests can run them.
           if (DEMO && lastOriginal) showDemo(lastOriginal);
           refresh();
         });
+      },
+      onHintLevel: function (level) {
+        RoboVeilApi.sendMessage({ type: "setHintLevel", hintLevel: level }).then(function () {
+          if (DEMO && lastOriginal) showDemo(lastOriginal);
+          refresh();
+        });
+      },
+      onCopy: function (value) {
+        copyReal = value !== false;
+        RoboVeilApi.sendMessage({ type: "setCopy", copyReal: copyReal });
+      },
+      onForget: function (id) {
+        RoboVeilApi.sendMessage({ type: "forgetBook", id: id }).then(refresh);
+      },
+      onHint: function (id, hint) {
+        RoboVeilApi.sendMessage({ type: "setHint", id: id, hint: hint }).then(refresh);
+      },
+      onExport: function () {
+        RoboVeilApi.sendMessage({ type: "exportBook" }).then(function (res) {
+          if (!res || !res.file) return;
+          var blob = new Blob([res.file], { type: "application/json" });
+          var url = URL.createObjectURL(blob);
+          var link = document.createElement("a");
+          link.href = url;
+          link.download = "roboveil-identity-book.json";
+          link.click();
+          URL.revokeObjectURL(url);
+        });
+      },
+      onImport: function (text) {
+        RoboVeilApi.sendMessage({ type: "importBook", file: text }).then(refresh);
       },
       onRemember: function (value) {
         RoboVeilApi.sendMessage({ type: "setRemember", rememberMaps: value }).then(refresh);

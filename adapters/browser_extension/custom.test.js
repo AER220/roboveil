@@ -10,7 +10,7 @@ function out(text, words) {
 test("custom words match whole words only", () => {
   const redacted = out("The Northwind rollout starts Monday", ["Northwind", "the"]);
   assert.equal(redacted.includes("Northwind"), false);
-  assert.match(redacted, /\[CUSTOM_1\]/);
+  assert.match(redacted, /\[Custom_1\]/);
   assert.equal(redacted.includes("The"), true);
   assert.equal(out("Northwinds shipped", ["Northwind"]), "Northwinds shipped");
   assert.equal(out("meet northwind", ["Northwind"]).includes("northwind"), false);
@@ -19,8 +19,8 @@ test("custom words match whole words only", () => {
 test("meeting links and a diagnosis next to a name", () => {
   const link = out("join https://zoom.us/j/123?pwd=abc");
   assert.equal(link.includes("zoom.us"), false);
-  assert.match(link, /\[MEETING_/);
+  assert.match(link, /\[Meeting_/);
   const health = out("my name is Jane Doe. diagnosis migraine");
-  assert.match(health, /\[HEALTH_/);
+  assert.match(health, /\[Health_/);
   assert.equal(out("diagnosis migraine").includes("diagnosis"), true);
 });

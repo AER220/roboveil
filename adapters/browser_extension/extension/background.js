@@ -2,7 +2,7 @@
    The local Python bridge is optional. It is used when it answers, and only
    counts are posted to it. Real values stay in session storage. */
 
-importScripts("names.js", "api.js", "redact.js", "standin.js", "composer.js");
+importScripts("names.js", "api.js", "redact.js", "hints.js", "standin.js", "book.js", "composer.js");
 
 var CORE = "http://127.0.0.1:8787";
 var memory = RoboVeilRedact.emptyMemory();
@@ -25,20 +25,29 @@ var ready = (async function () {
     workTerms.project = String(local.workTerms.project || "");
   }
   if (local.positions && typeof local.positions === "object") positions = local.positions;
-  rememberMaps = local.rememberMaps === true;
-  style = local.style === "placeholder" ? "placeholder" : "standin";
-  if (rememberMaps && local.chats && typeof local.chats === "object") chats = local.chats;
+  style = local.style === "standin" ? "standin" : "smart";
+  if (local.style === "placeholder") hintLevel = "off";
+  else hintLevel = local.hintLevel === "off" || local.hintLevel === "rich" ? local.hintLevel : "light";
+  copyReal = local.copyReal !== false;
+  passphraseLock = local.passphraseLock === true;
+  bookWrap = local.bookWrap || null;
+  bookCipher = local.bookCipher || null;
   var saved = await RoboVeilApi.storageGet("session", {});
-  if (saved.byValue) memory.byValue = saved.byValue;
-  if (saved.counters) memory.counters = saved.counters;
-  if (saved.map) memory.map = saved.map;
-  if (saved.types) memory.types = saved.types;
-  if (saved.providers) memory.providers = saved.providers;
-  if (typeof saved.sessionCount === "number") sessionCount = saved.sessionCount;
-  if (Array.isArray(saved.sends)) sends = saved.sends.slice(-12);
-  if (saved.chats && typeof saved.chats === "object") {
-    Object.keys(saved.chats).forEach(function (key) { chats[key] = saved.chats[key]; });
+  if (passphraseLock) {
+    bookKey = saved.unlockedKey || "";
+    locked = !bookKey;
+  } else {
+    bookKey = local.bookKey || await RoboVeilBook.createKey();
+    locked = false;
   }
+  if (!locked && bookCipher) {
+    try { book = await RoboVeilBook.decrypt(bookCipher, bookKey); }
+    catch (err) { book = RoboVeilBook.emptyBook(); }
+  } else book = RoboVeilBook.emptyBook();
+  if (!locked && RoboVeilBook.migrate(book, saved)) await saveBook();
+  applyBookToMemory();
+  if (typeof saved.sessionCount === "number") sessionCount = saved.sessionCount;
+  if (Array.isArray(saved.sends)) sends = saved.sends.slice(-12).map(rehydrateSend);
 })();
 
 function paintBadge() {
@@ -63,9 +72,15 @@ var useCore = false;
 var customWords = [];
 var workTerms = { company: "", client: "", project: "" };
 var positions = {};
-var style = "standin";
-var rememberMaps = false;
-var chats = {};
+var style = "smart";
+var hintLevel = "light";
+var copyReal = true;
+var passphraseLock = false;
+var locked = false;
+var bookKey = "";
+var bookWrap = null;
+var bookCipher = null;
+var book = RoboVeilBook.emptyBook();
 
 function localState() {
   return {
@@ -76,9 +91,45 @@ function localState() {
     workTerms: workTerms,
     positions: positions,
     style: style,
-    rememberMaps: rememberMaps,
-    chats: rememberMaps ? chats : {}
+    hintLevel: hintLevel,
+    copyReal: copyReal,
+    passphraseLock: passphraseLock,
+    bookKey: passphraseLock ? "" : (bookKey || ""),
+    bookWrap: passphraseLock ? bookWrap : null,
+    bookCipher: bookCipher
   };
+}
+
+function applyBookToMemory() {
+  memory = RoboVeilRedact.emptyMemory();
+  RoboVeilBook.rows(book || { byReal: {} }).forEach(function (row) {
+    if (!row.placeholder) return;
+    var label = row.placeholder.replace(/^\[/, "").replace(/_\d+\]$/, "");
+    memory.map[row.placeholder] = row.value;
+    memory.byValue[label + "\n" + row.value] = row.placeholder;
+    memory.types[row.placeholder] = row.entityType;
+    var num = parseInt(String(row.placeholder).split("_").pop(), 10);
+    if (!isNaN(num)) memory.counters[label] = Math.max(memory.counters[label] || 0, num);
+  });
+}
+
+function rehydrateSend(send) {
+  var next = Object.assign({}, send);
+  next.items = (send.items || []).map(function (item) {
+    var copy = Object.assign({}, item);
+    if (!copy.value && copy.placeholder && memory.map) copy.value = memory.map[copy.placeholder] || "";
+    return copy;
+  });
+  return next;
+}
+
+async function saveBook() {
+  if (locked || !bookKey || !book) return;
+  bookCipher = await RoboVeilBook.encrypt(book, bookKey);
+  await RoboVeilApi.storageSet("local", localState());
+  if (passphraseLock) {
+    await RoboVeilApi.storageSet("session", { unlockedKey: bookKey, sessionCount: sessionCount, sends: sends.slice(-12) });
+  }
 }
 
 function wordList() {
@@ -120,15 +171,23 @@ async function probeCore() {
 }
 
 async function persist() {
+  await saveBook();
+  var slim = sends.slice(-12).map(function (send) {
+    var copy = Object.assign({}, send);
+    copy.items = (send.items || []).map(function (item) {
+      return {
+        placeholder: item.placeholder,
+        entityType: item.entityType,
+        outgoing: item.outgoing || "",
+        provider: item.provider || ""
+      };
+    });
+    return copy;
+  });
   await RoboVeilApi.storageSet("session", {
-    byValue: memory.byValue,
-    counters: memory.counters,
-    map: memory.map,
-    types: memory.types,
-    providers: memory.providers || {},
     sessionCount: sessionCount,
-    sends: sends.slice(-12),
-    chats: chats
+    sends: slim,
+    unlockedKey: passphraseLock ? bookKey : ""
   });
   await RoboVeilApi.storageSet("local", localState());
 }
@@ -201,48 +260,51 @@ function redactWithBuiltin(texts) {
   });
 }
 
-function chatFor(key) {
-  var id = key || "chat";
-  if (!chats[id]) chats[id] = RoboVeilStandin.emptyChat(id);
-  return chats[id];
-}
-
-function hiddenList(chatKey) {
-  var chat = chats[chatKey || "chat"];
-  if (!chat || !chat.byReal) return [];
-  return Object.keys(chat.byReal).map(function (key) {
-    var row = chat.byReal[key];
-    return {
-      entityType: row.type || "ID",
-      value: row.value,
-      outgoing: row.outgoing,
-      placeholder: row.token || ""
-    };
+function hiddenList() {
+  var wanted = {};
+  sends.forEach(function (send) {
+    (send.items || []).forEach(function (item) { if (item.placeholder) wanted[item.placeholder] = 1; });
+  });
+  return RoboVeilBook.rows(book || { byReal: {} }).filter(function (row) {
+    return !Object.keys(wanted).length || wanted[row.placeholder];
   });
 }
 
-function screenFor(chatKey) {
-  return RoboVeilStandin.screenMap(chats[chatKey || ""] || null, memory.map);
+function screenFor() {
+  return RoboVeilStandin.screenMap(book, memory.map);
 }
 
-function applyStyle(original, result, chatKey) {
-  var chat = chatFor(chatKey);
+function applyStyle(original, result) {
+  var chat = book;
   var items = itemsIn(original, result.redacted);
   var redacted = result.redacted;
   items.forEach(function (item) {
     var outgoing = item.placeholder;
-    if (style === "standin" && item.entityType !== "SECRET") {
-      var fake = RoboVeilStandin.standinFor(item, chat);
-      if (fake) {
-        redacted = redacted.split(item.placeholder).join(fake);
-        outgoing = fake;
-      }
-    }
     var id = (item.entityType || "ID") + "\n" + item.value;
-    if (!chat.byReal[id]) {
-      chat.byReal[id] = { outgoing: outgoing, token: item.placeholder, type: item.entityType, value: item.value };
+    if (item.entityType !== "SECRET") {
+      var fake = RoboVeilStandin.standinFor(item, chat, original);
+      if (style === "standin" && fake) outgoing = fake;
     }
-    item.outgoing = (chat.byReal[id] && chat.byReal[id].outgoing) || outgoing;
+    if (!chat.byReal[id]) {
+      chat.byReal[id] = { outgoing: outgoing, token: item.placeholder, type: item.entityType, value: item.value, hint: "" };
+    }
+    var row = chat.byReal[id];
+    row.token = item.placeholder;
+    if (!row.hint) {
+      row.hint = RoboVeilHints.derive({
+        entityType: item.entityType,
+        value: item.value,
+        text: original,
+        provider: item.provider || "",
+        level: "rich"
+      });
+    }
+    if (style !== "standin" || item.entityType === "SECRET" || !outgoing || outgoing === item.placeholder) {
+      outgoing = RoboVeilHints.formatTag(item.placeholder, row.hint, hintLevel);
+    }
+    if (outgoing !== item.placeholder) redacted = redacted.split(item.placeholder).join(outgoing);
+    item.outgoing = outgoing;
+    row.outgoing = style === "standin" && item.entityType !== "SECRET" ? (row.outgoing || outgoing) : row.outgoing || outgoing;
   });
   return { redacted: redacted, counts: result.counts, added: result.added, items: items };
 }
@@ -325,17 +387,60 @@ function publicStatus(receipt, chatKey) {
     swap: swap,
     mode: enabled ? mode : "off",
     style: style,
-    rememberMaps: rememberMaps,
+    hintLevel: hintLevel,
+    copyReal: copyReal,
+    locked: locked,
+    passphraseLock: passphraseLock,
     nerBackend: nerBackend,
     sessionCount: sessionCount,
     sends: sends,
-    hidden: hiddenList(chatKey),
-    screenMap: screenFor(chatKey),
+    hidden: hiddenList(),
+    book: RoboVeilBook.rows(book || { byReal: {} }),
+    screenMap: screenFor(),
     customWords: customWords,
     workTerms: workTerms,
     positions: positions,
     receipt: receipt || null
   };
+}
+
+async function importBackup(file) {
+  var payload = RoboVeilBook.parseFile(file);
+  var incoming = await RoboVeilBook.decrypt(payload, bookKey);
+  RoboVeilBook.merge(book, incoming);
+  applyBookToMemory();
+  await persist();
+}
+
+async function unlockWith(passphrase) {
+  if (!bookWrap) return false;
+  try {
+    bookKey = await RoboVeilBook.unwrapKey(bookWrap, passphrase);
+    if (bookCipher) book = await RoboVeilBook.decrypt(bookCipher, bookKey);
+    locked = false;
+    applyBookToMemory();
+    await persist();
+    return true;
+  } catch (err) {
+    locked = true;
+    return false;
+  }
+}
+
+async function setPassphrase(enable, passphrase) {
+  if (enable) {
+    if (!passphrase || !bookKey) return false;
+    bookWrap = await RoboVeilBook.wrapKey(bookKey, passphrase);
+    passphraseLock = true;
+    locked = false;
+    await persist();
+    return true;
+  }
+  if (locked) return false;
+  passphraseLock = false;
+  bookWrap = null;
+  await persist();
+  return true;
 }
 
 var root = RoboVeilApi.api();
@@ -379,19 +484,69 @@ if (root && root.runtime && root.runtime.onMessage) {
       });
       return true;
     }
-    if (message.type === "setStyle") {
-      style = message.style === "placeholder" ? "placeholder" : "standin";
+    if (message.type === "setCopy") {
+      copyReal = message.copyReal !== false;
       RoboVeilApi.storageSet("local", localState()).then(function () {
-        sendResponse({ ok: true, style: style });
+        sendResponse({ ok: true, copyReal: copyReal });
       });
       return true;
     }
-    if (message.type === "setRemember") {
-      rememberMaps = message.rememberMaps === true;
+    if (message.type === "setStyle") {
+      style = message.style === "standin" ? "standin" : "smart";
       RoboVeilApi.storageSet("local", localState()).then(function () {
-        return persist();
-      }).then(function () {
-        sendResponse({ ok: true, rememberMaps: rememberMaps });
+        sendResponse({ ok: true, style: style, hintLevel: hintLevel });
+      });
+      return true;
+    }
+    if (message.type === "setHintLevel") {
+      hintLevel = message.hintLevel === "off" || message.hintLevel === "rich" ? message.hintLevel : "light";
+      RoboVeilApi.storageSet("local", localState()).then(function () {
+        sendResponse({ ok: true, hintLevel: hintLevel });
+      });
+      return true;
+    }
+    if (message.type === "setHint") {
+      var rowId = String(message.id || "");
+      if (book.byReal[rowId]) {
+        book.byReal[rowId].hint = String(message.hint || "").slice(0, 80);
+        persist().then(function () { sendResponse({ ok: true, book: RoboVeilBook.rows(book) }); });
+      } else sendResponse({ ok: false });
+      return true;
+    }
+    if (message.type === "forgetBook") {
+      if (!locked && book && RoboVeilBook.forget(book, String(message.id || ""))) {
+        applyBookToMemory();
+        persist().then(function () { sendResponse({ ok: true, book: RoboVeilBook.rows(book) }); });
+      } else sendResponse({ ok: false });
+      return true;
+    }
+    if (message.type === "exportBook") {
+      if (locked || !bookCipher) {
+        sendResponse({ ok: false, locked: locked });
+        return true;
+      }
+      sendResponse({ ok: true, file: RoboVeilBook.exportFile(bookCipher) });
+      return true;
+    }
+    if (message.type === "importBook") {
+      if (locked || !bookKey) {
+        sendResponse({ ok: false, locked: true });
+        return true;
+      }
+      importBackup(String(message.file || "")).then(function () {
+        sendResponse({ ok: true, book: RoboVeilBook.rows(book) });
+      }).catch(function () { sendResponse({ ok: false }); });
+      return true;
+    }
+    if (message.type === "unlockBook") {
+      unlockWith(String(message.passphrase || "")).then(function (ok) {
+        sendResponse({ ok: ok, locked: locked });
+      });
+      return true;
+    }
+    if (message.type === "setPassphrase") {
+      setPassphrase(message.enable === true, String(message.passphrase || "")).then(function (ok) {
+        sendResponse({ ok: ok, passphraseLock: passphraseLock, locked: locked });
       });
       return true;
     }

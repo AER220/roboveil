@@ -17,10 +17,10 @@ test("fallback redacts the sample sentence and unmask restores it", () => {
   assert.equal(applied.redacted.includes("jane@example.com"), false);
   assert.equal(applied.redacted.includes("315-555-0100"), false);
   assert.equal(applied.redacted.includes("12 Main St"), false);
-  assert.match(applied.redacted, /\[NAME_1\]/);
-  assert.match(applied.redacted, /\[EMAIL_1\]/);
-  assert.match(applied.redacted, /\[PHONE_1\]/);
-  assert.match(applied.redacted, /\[ADDRESS_1\]/);
+  assert.match(applied.redacted, /\[Person_1\]/);
+  assert.match(applied.redacted, /\[Email_1\]/);
+  assert.match(applied.redacted, /\[Phone_1\]/);
+  assert.match(applied.redacted, /\[Address_1\]/);
   assert.equal(rv.unmask(applied.redacted, memory.map), SAMPLE);
 });
 
@@ -30,9 +30,9 @@ test("the same value keeps the same placeholder", () => {
   const second = "email jane@example.com again";
   rv.applySpans(first, rv.fallbackSpans(first), memory);
   const again = rv.applySpans(second, rv.fallbackSpans(second), memory);
-  assert.match(again.redacted, /\[EMAIL_1\]/);
-  assert.equal(again.redacted.includes("[EMAIL_2]"), false);
-  assert.equal(memory.map["[EMAIL_1]"], "jane@example.com");
+  assert.match(again.redacted, /\[Email_1\]/);
+  assert.equal(again.redacted.includes("[Email_2]"), false);
+  assert.equal(memory.map["[Email_1]"], "jane@example.com");
 });
 
 test("unknown placeholders are left alone", () => {
@@ -83,7 +83,7 @@ test("json chat body is rewritten in place", async () => {
   assert.equal(result.changed, true);
   const parsed = JSON.parse(result.body);
   const sent = parsed.messages[0].content.parts[0];
-  assert.match(sent, /\[NAME_1\]/);
+  assert.match(sent, /\[Person_1\]/);
   assert.equal(sent.includes("jane@example.com"), false);
   assert.equal(result.body.includes("Jane Doe"), false);
 });
@@ -92,7 +92,7 @@ test("form body values are rewritten", async () => {
   const inner = JSON.stringify([[SAMPLE]]);
   const body = "f.req=" + encodeURIComponent(inner) + "&at=token";
   const result = await rv.rewritePayload(body, async (texts) => {
-    return texts.map((text) => text.replaceAll("Jane Doe", "[NAME_1]").replaceAll("jane@example.com", "[EMAIL_1]").replaceAll("315-555-0100", "[PHONE_1]").replaceAll("12 Main St", "[ADDRESS_1]"));
+    return texts.map((text) => text.replaceAll("Jane Doe", "[Person_1]").replaceAll("jane@example.com", "[Email_1]").replaceAll("315-555-0100", "[Phone_1]").replaceAll("12 Main St", "[Address_1]"));
   });
   assert.equal(result.recognized, true);
   assert.equal(result.changed, true);
@@ -100,5 +100,5 @@ test("form body values are rewritten", async () => {
   assert.equal(result.body.endsWith("&at=token") || result.body.includes("at=token"), true);
   const params = new URLSearchParams(result.body);
   const decoded = JSON.parse(params.get("f.req"));
-  assert.match(decoded[0][0], /\[NAME_1\]/);
+  assert.match(decoded[0][0], /\[Person_1\]/);
 });

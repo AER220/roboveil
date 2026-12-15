@@ -177,9 +177,10 @@
     [
       "Protect what I send: block a message that still has personal details.",
       "Show real values in chat: you see the real text. The model still got the stand-in or placeholder.",
-      "Stand-ins: a consistent fake so the chat stays useful.",
-      "Placeholders: labels like [NAME_1].",
-      "Remember on this computer: keep stand-ins after the browser closes. Off unless you turn it on."
+      "Smart tags: a label like [Person_1: cousin]. The hint is not the real name.",
+      "Stand-ins: a consistent fake, optional. Secrets stay as tags.",
+      "Identity book: one number for each real detail, on this computer only, for every chat and every site.",
+      "Copy real details: a copy from a reply puts the real text on this computer's clipboard."
     ].forEach(function (line) { helpBox.appendChild(el("p", "hint", line)); });
     var tab = el("button", "tab", "RoboVeil");
     tab.type = "button";
@@ -199,21 +200,56 @@
     swapInput.checked = true;
     swapRow.appendChild(swapInput);
     var modeRow = el("div", "mode");
-    var standBtn = el("button", "modebtn on", "Stand-ins");
+    var smartBtn = el("button", "modebtn on", "Smart tags");
+    smartBtn.type = "button";
+    smartBtn.id = "rv-smart";
+    var standBtn = el("button", "modebtn", "Stand-ins");
     standBtn.type = "button";
     standBtn.id = "rv-standin";
-    var placeBtn = el("button", "modebtn", "Placeholders");
-    placeBtn.type = "button";
-    placeBtn.id = "rv-placeholder";
+    modeRow.appendChild(smartBtn);
     modeRow.appendChild(standBtn);
-    modeRow.appendChild(placeBtn);
-    var rememberRow = el("label", "row");
-    rememberRow.appendChild(el("span", "", "Remember on this computer"));
-    var rememberInput = el("input");
-    rememberInput.type = "checkbox";
-    rememberInput.id = "rv-remember";
-    rememberRow.appendChild(rememberInput);
+    var modeTip = el("p", "hint", "For medical, legal, or money questions, turn hints off.");
+    var hintRow = el("div", "mode");
+    ["off", "light", "rich"].forEach(function (level) {
+      var btn = el("button", "modebtn" + (level === "light" ? " on" : ""), level.charAt(0).toUpperCase() + level.slice(1));
+      btn.type = "button";
+      btn.id = "rv-hint-" + level;
+      btn.addEventListener("click", function () {
+        state.hintLevel = level;
+        paint();
+        if (handlers && handlers.onHintLevel) handlers.onHintLevel(level);
+      });
+      hintRow.appendChild(btn);
+    });
+    var copyRow = el("label", "row");
+    copyRow.appendChild(el("span", "", "Copy real details"));
+    var copyInput = el("input");
+    copyInput.type = "checkbox";
+    copyInput.id = "rv-copy";
+    copyInput.checked = true;
+    copyRow.appendChild(copyInput);
     var hiddenBox = el("div", "hidden");
+    var bookBox = el("details", "words");
+    bookBox.appendChild(el("summary", "", "Identity book"));
+    bookBox.appendChild(el("p", "hint", "One number for each real detail, on this computer only, for every chat and every site. Forget removes a row. Old chats will then show the tag."));
+    var bookSearch = el("input", "term");
+    bookSearch.type = "search";
+    bookSearch.placeholder = "Search the book";
+    bookSearch.setAttribute("aria-label", "Search the identity book");
+    var bookList = el("div");
+    var exportBtn = el("button", "link", "Export encrypted backup");
+    exportBtn.type = "button";
+    var importBtn = el("button", "link", "Import backup");
+    importBtn.type = "button";
+    var importFile = el("input");
+    importFile.type = "file";
+    importFile.accept = "application/json,.json";
+    importFile.hidden = true;
+    bookBox.appendChild(bookSearch);
+    bookBox.appendChild(bookList);
+    bookBox.appendChild(exportBtn);
+    bookBox.appendChild(importBtn);
+    bookBox.appendChild(importFile);
     var list = el("div", "sends");
     var recent = el("details", "recent");
     recent.appendChild(el("summary", "", "Recent sends"));
@@ -232,7 +268,9 @@
     card.appendChild(protect);
     card.appendChild(swapRow);
     card.appendChild(modeRow);
-    card.appendChild(rememberRow);
+    card.appendChild(modeTip);
+    card.appendChild(hintRow);
+    card.appendChild(copyRow);
     var words = el("details", "words");
     var summary = el("summary", "", "Custom words");
     var company = el("input", "term");
@@ -257,6 +295,7 @@
     words.appendChild(customBox);
     words.appendChild(saveWords);
     card.appendChild(hiddenBox);
+    card.appendChild(bookBox);
     card.appendChild(tools);
     card.appendChild(recent);
     card.appendChild(words);
@@ -265,7 +304,7 @@
     shadow.appendChild(card);
     (parent || document.documentElement).appendChild(host);
 
-    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "standin", remember: false, help: false, confirmSend: false, count: 0, sends: [], hidden: [], revealed: {} };
+    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "smart", hintLevel: "light", copyReal: true, help: false, confirmSend: false, count: 0, sends: [], hidden: [], revealed: {} };
     var place = { x: null, y: null, docked: false };
     var dragging = false;
 
@@ -306,10 +345,46 @@
         : (state.mode === "core"
           ? "Local app is on. It catches more than built-in mode."
           : "Built-in mode catches common names, addresses, and keys. Stand-ins are consistent fakes so the chat stays useful.");
+      smartBtn.className = "modebtn" + (state.style !== "standin" ? " on" : "");
       standBtn.className = "modebtn" + (state.style === "standin" ? " on" : "");
-      placeBtn.className = "modebtn" + (state.style === "placeholder" ? " on" : "");
-      rememberInput.checked = state.remember;
+      ["off", "light", "rich"].forEach(function (level) {
+        var btn = shadow.getElementById("rv-hint-" + level);
+        if (btn) btn.className = "modebtn" + (state.hintLevel === level ? " on" : "");
+      });
+      copyInput.checked = state.copyReal !== false;
+      hintRow.style.display = state.style === "standin" ? "none" : "flex";
       helpBox.hidden = !state.help;
+      bookList.textContent = "";
+      var query = (bookSearch.value || "").toLowerCase();
+      (state.book || []).filter(function (item) {
+        var blob = ((item.outgoing || "") + " " + (item.placeholder || "") + " " + (item.hint || "") + " " + (item.entityType || "")).toLowerCase();
+        return !query || blob.indexOf(query) >= 0;
+      }).forEach(function (item) {
+        var row = el("div", "hrow");
+        row.appendChild(el("span", "chip " + chipClass(item.entityType), item.placeholder || item.outgoing || ""));
+        var hintInput = el("input", "term");
+        hintInput.value = item.hint || "";
+        hintInput.setAttribute("aria-label", "Hint for " + (item.placeholder || "tag"));
+        hintInput.addEventListener("change", function () {
+          if (handlers && handlers.onHint) handlers.onHint(item.id, hintInput.value);
+        });
+        var eye = el("button", "tiny", state.revealed[item.id] ? (item.value || "") : "Show");
+        eye.type = "button";
+        eye.addEventListener("click", function () {
+          state.revealed[item.id] = !state.revealed[item.id];
+          paint();
+        });
+        var forget = el("button", "tiny", "Forget");
+        forget.type = "button";
+        forget.title = "Old chats will then show the tag.";
+        forget.addEventListener("click", function () {
+          if (handlers && handlers.onForget) handlers.onForget(item.id);
+        });
+        row.appendChild(hintInput);
+        row.appendChild(eye);
+        row.appendChild(forget);
+        bookList.appendChild(row);
+      });
       hiddenBox.textContent = "";
       hiddenBox.appendChild(el("h3", "", "Hidden in this chat"));
       if (!state.hidden.length) hiddenBox.appendChild(el("p", "empty", "Nothing hidden yet."));
@@ -333,6 +408,8 @@
             state.revealed[id] = !state.revealed[id];
             paint();
           });
+          if (item.note) row.appendChild(el("span", "hint", item.note));
+          if (item.hint) row.appendChild(el("span", "hint", item.hint));
           row.appendChild(chip);
           row.appendChild(eye);
           group.appendChild(row);
@@ -481,19 +558,32 @@
       state.help = !state.help;
       paint();
     });
+    smartBtn.addEventListener("click", function () {
+      state.style = "smart";
+      paint();
+      if (handlers && handlers.onStyle) handlers.onStyle("smart");
+    });
     standBtn.addEventListener("click", function () {
       state.style = "standin";
       paint();
       if (handlers && handlers.onStyle) handlers.onStyle("standin");
     });
-    placeBtn.addEventListener("click", function () {
-      state.style = "placeholder";
-      paint();
-      if (handlers && handlers.onStyle) handlers.onStyle("placeholder");
+    copyInput.addEventListener("change", function () {
+      state.copyReal = copyInput.checked;
+      if (handlers && handlers.onCopy) handlers.onCopy(state.copyReal);
     });
-    rememberInput.addEventListener("change", function () {
-      state.remember = rememberInput.checked;
-      if (handlers && handlers.onRemember) handlers.onRemember(state.remember);
+    exportBtn.addEventListener("click", function () {
+      if (handlers && handlers.onExport) handlers.onExport();
+    });
+    importBtn.addEventListener("click", function () { importFile.click(); });
+    importFile.addEventListener("change", function () {
+      var file = importFile.files && importFile.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        if (handlers && handlers.onImport) handlers.onImport(String(reader.result || ""));
+      };
+      reader.readAsText(file);
     });
     saveWords.addEventListener("click", function () {
       if (handlers && handlers.onCustom) {
@@ -510,9 +600,11 @@
       state.mode = next.mode || "builtin";
       state.count = next.sessionCount || 0;
       state.sends = next.sends || [];
-      state.style = next.style === "placeholder" ? "placeholder" : (next.style || state.style);
-      state.remember = next.rememberMaps === true;
+      state.style = next.style === "standin" ? "standin" : "smart";
+      state.hintLevel = next.hintLevel === "off" || next.hintLevel === "rich" ? next.hintLevel : "light";
+      state.copyReal = next.copyReal !== false;
       state.hidden = next.hidden || state.hidden;
+      state.book = next.book || state.book;
       if (next.place && !dragging) {
         place.x = typeof next.place.x === "number" ? next.place.x : place.x;
         place.y = typeof next.place.y === "number" ? next.place.y : place.y;

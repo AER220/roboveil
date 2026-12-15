@@ -61,7 +61,18 @@ def test_placeholder_markers_hide_the_sample():
 def test_js_labels_match_the_core():
     text = (UNPACKED / "redact.js").read_text()
     # Built-in chips use a shorter label for a few core types. The entity key stays.
-    specific = {"US_SSN": "SSN", "CREDIT_CARD": "CARD", "ACCOUNT_NUMBER": "BANK"}
+    specific = {
+        "PERSON": "Person",
+        "EMAIL_ADDRESS": "Email",
+        "PHONE_NUMBER": "Phone",
+        "US_ADDRESS": "Address",
+        "LOCATION": "Place",
+        "ORGANIZATION": "Org",
+        "US_SSN": "SSN",
+        "CREDIT_CARD": "Card",
+        "ACCOUNT_NUMBER": "Bank",
+        "HEALTH": "Health",
+    }
     for entity, label in ENTITY_LABELS.items():
         expected = specific.get(entity, label)
         assert f'{entity}: "{expected}"' in text or f'{entity}: "{label}"' in text
@@ -209,7 +220,7 @@ def test_js_redact_and_unmask():
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed")
-    for name in ("redact.test.js", "composer.test.js", "secrets.test.js", "names.test.js", "ids.test.js", "custom.test.js", "standin.test.js"):
+    for name in ("redact.test.js", "composer.test.js", "secrets.test.js", "names.test.js", "ids.test.js", "custom.test.js", "standin.test.js", "copy.test.js", "book.test.js", "hints.test.js"):
         proc = subprocess.run(
             [node, "--test", str(EXT / name)],
             cwd=EXT,

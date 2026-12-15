@@ -5,7 +5,9 @@
   var CHAT = /^(?:[\w-]+\.)*(?:chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com)$/i;
   var HARNESS = document.documentElement.dataset.roboveilComposer === "1";
   var MAIL = RoboVeilComposer.isMailHost(location.hostname);
-  if (!CHAT.test(location.hostname) && !MAIL && !HARNESS) return;
+  var DEMO = document.documentElement.dataset.roboveilDemo === "1" || /\/demo\/?$/.test(location.pathname);
+  var CHAT_ON = CHAT.test(location.hostname) || MAIL || HARNESS;
+  if (!CHAT_ON && !DEMO) return;
 
   var passComposer = null;
   var networkBypass = false;
@@ -32,6 +34,34 @@
       window.postMessage(msg, "*");
     });
   }
+
+  function installClipboard() {
+    if (!navigator.clipboard || navigator.clipboard.__rv) return;
+    var clip = navigator.clipboard;
+    var writeText = clip.writeText && clip.writeText.bind(clip);
+    var write = clip.write && clip.write.bind(clip);
+    function rewritten(text, html) {
+      return ask("copy-rewrite", { text: String(text || ""), html: String(html || "") }).then(function (res) {
+        if (res && res.wrote) return;
+        if (writeText) return writeText(text);
+      });
+    }
+    if (writeText) {
+      clip.writeText = function (text) { return rewritten(text, ""); };
+    }
+    if (write) {
+      clip.write = function (items) {
+        var first = items && items[0];
+        if (!first || !first.getType) return write(items);
+        return first.getType("text/plain").then(function (blob) { return blob.text(); }).then(function (text) {
+          return rewritten(text, "");
+        }).catch(function () { return write(items); });
+      };
+    }
+    clip.__rv = true;
+  }
+  installClipboard();
+  if (!CHAT_ON) return;
 
   function replay(snapshot) {
     passComposer = snapshot.composer || snapshot.button || document.body;

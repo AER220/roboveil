@@ -59,7 +59,7 @@ test("each provider example is swapped to a secret placeholder", () => {
     const name = row[0];
     const sample = "prefix " + row[1] + " suffix";
     const result = caught(sample);
-    if (!result.secret || result.out.indexOf("[SECRET_") < 0) missed.push(name + ": " + result.out);
+    if (!result.secret || result.out.indexOf("[Secret_") < 0) missed.push(name + ": " + result.out);
   });
   assert.deepEqual(missed, []);
 });

@@ -19,7 +19,7 @@ const PASTE = [
 test("cue phrase keeps a name with extra spaces", () => {
   const out = redact("Hi my name is  Jane Doe");
   assert.equal(out.includes("Jane Doe"), false);
-  assert.match(out, /\[NAME_1\]/);
+  assert.match(out, /\[Person_1\]/);
 });
 
 test("signature block swaps names, email, and postal line", () => {
@@ -29,18 +29,18 @@ test("signature block swaps names, email, and postal line", () => {
   assert.equal(out.includes("Katchmar-Wilhelm"), false);
   assert.equal(out.includes("banks@syr.edu"), false);
   assert.equal(out.includes("13244"), false);
-  assert.match(out, /\[NAME_/);
-  assert.match(out, /\[EMAIL_/);
-  assert.match(out, /\[ADDRESS_/);
+  assert.match(out, /\[Person_/);
+  assert.match(out, /\[Email_/);
+  assert.match(out, /\[Address_/);
 });
 
 test("the same name keeps the same placeholder", () => {
   const mem = rv.emptyMemory();
   const a = rv.applySpans("my name is Jane Doe", rv.fallbackSpans("my name is Jane Doe"), mem);
   const b = rv.applySpans("my name is Jane Doe", rv.fallbackSpans("my name is Jane Doe"), mem);
-  assert.equal(a.redacted.includes("[NAME_1]"), true);
-  assert.equal(b.redacted.includes("[NAME_1]"), true);
-  assert.equal(b.redacted.includes("[NAME_2]"), false);
+  assert.equal(a.redacted.includes("[Person_1]"), true);
+  assert.equal(b.redacted.includes("[Person_1]"), true);
+  assert.equal(b.redacted.includes("[Person_2]"), false);
 });
 
 test("ordinary capitalized phrases are not names", () => {
