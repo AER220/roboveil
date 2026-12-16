@@ -866,6 +866,18 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return hits;
   }
 
+  function missingTokens(text, map) {
+    var seen = {};
+    var out = [];
+    placeholderHits(text).forEach(function (hit) {
+      if (lookupToken(map, hit.label, hit.num)) return;
+      if (seen[hit.token]) return;
+      seen[hit.token] = 1;
+      out.push(hit.token);
+    });
+    return out;
+  }
+
   function unmask(text, map) {
     if (!text) return "";
     if (!map) return text;
@@ -1093,6 +1105,8 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     rewriteClipboard: rewriteClipboard,
     matchCase: matchCase,
     placeholderHits: placeholderHits,
+    lookupToken: lookupToken,
+    missingTokens: missingTokens,
     rewritePayload: rewritePayload
   };
 });
@@ -1515,14 +1529,14 @@ not touch the DOM, so the node tests can run them.
     box = box || {};
     var width = view && view.width ? view.width : 1280;
     var height = view && view.height ? view.height : 800;
-    var maxW = Math.max(280, Math.min(720, width - 16));
-    var maxH = Math.max(240, Math.min(860, height - 24));
-    var w = typeof box.w === "number" ? box.w : 360;
-    var h = typeof box.h === "number" ? box.h : 460;
+    var maxW = Math.max(280, Math.min(760, width - 16));
+    var maxH = Math.max(280, Math.min(height - 24, 980));
+    var w = typeof box.w === "number" ? box.w : 420;
+    var h = typeof box.h === "number" ? box.h : 560;
     var font = typeof box.font === "number" ? box.font : 14;
     return {
       w: Math.round(Math.max(280, Math.min(maxW, w))),
-      h: Math.round(Math.max(240, Math.min(maxH, h))),
+      h: Math.round(Math.max(280, Math.min(maxH, h))),
       font: Math.round(Math.max(12, Math.min(20, font)))
     };
   }

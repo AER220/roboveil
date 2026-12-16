@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en" data-roboveil-demo="1">
+<head>
+  <meta charset="utf-8">
+  <title>Chat thread fixture</title>
+</head>
+<body>
+  <main>
+    <div data-message-author-role="user" data-message-id="user-1">
+      <div class="whitespace-pre-wrap">My name is [Person_1: me], email [Email_1: personal]</div>
+    </div>
+    <div data-message-author-role="assistant" class="markdown" data-message-id="assistant-1">
+      <p>Here is what I have:</p>
+      <ul>
+        <li><p>Name: <span>[</span><span>Person_1: me</span><span>]</span></p></li>
+        <li><p>Email: [Email_1: personal]</p></li>
+        <li><p>Phone: [Phone_1: US]</p></li>
+        <li><p>Address: [Address_1]</p></li>
+      </ul>
+    </div>
+    <div data-message-author-role="assistant" class="markdown" data-message-id="assistant-2">
+      <p>Unknown tag [Person_9: stranger] has no saved value.</p>
+    </div>
+  </main>
+</body>
+</html>

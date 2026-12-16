@@ -159,6 +159,31 @@ def test_demo_page_shows_redacted_send_and_local_unmask(tmp_path):
                   return el && el.textContent.indexOf('Jane Doe') >= 0;
                 }"""
             )
+            page.goto("http://127.0.0.1:8787/demo/chatgpt_thread.html", wait_until="domcontentloaded")
+            page.wait_for_selector("[data-message-author-role='assistant'] button.rv-chip", timeout=8000)
+            assert "Jane Doe" not in page.inner_text("[data-message-id='assistant-1']")
+            page.locator("[data-message-id='assistant-1'] button.rv-chip").first.click()
+            page.wait_for_function(
+                """() => {
+                  const el = document.querySelector("[data-message-id='assistant-1'] button.rv-chip");
+                  return el && el.textContent.indexOf('Jane Doe') >= 0;
+                }"""
+            )
+            page.locator("#roboveil-badge").click()
+            page.locator("#rv-swap").click()
+            page.wait_for_function(
+                """() => {
+                  const text = document.querySelector("[data-message-id='assistant-1']").innerText;
+                  return text.indexOf('Jane Doe') >= 0 && text.indexOf('jane@example.com') >= 0
+                    && text.indexOf('315-555-0100') >= 0 && text.indexOf('12 Main St') >= 0
+                    && text.indexOf('[Person_1') < 0;
+                }""",
+                timeout=8000,
+            )
+            page.locator("#roboveil-badge").click()
+            note = page.inner_text("#rv-missing")
+            assert "Person_9" in note
+            assert "another tab" in note
 
             ext_id = _extension_id(context)
             popup = context.new_page()

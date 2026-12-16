@@ -6,7 +6,8 @@
   var path = location.pathname || "";
   var DEMO = document.documentElement.dataset.roboveilDemo === "1"
     || /\/demo\/?$/.test(path)
-    || /(?:^|\/)test_page\.html$/.test(path);
+    || /(?:^|\/)test_page\.html$/.test(path)
+    || /(?:^|\/)chatgpt_thread\.html$/.test(path);
   var HARNESS = document.documentElement.dataset.roboveilComposer === "1";
   var CHAT = /^(?:[\w-]+\.)*(?:chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com)$/i.test(location.hostname);
   var MAIL = RoboVeilComposer.isMailHost(location.hostname);
@@ -256,14 +257,20 @@
     return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
 
+  var missing = [];
+
   function collectHits(text) {
     var found = [];
     function overlaps(start, end) {
       return found.some(function (hit) { return start < hit.end && hit.start < end; });
     }
     RoboVeilRedact.placeholderHits(text).forEach(function (hit) {
-      if (!Object.prototype.hasOwnProperty.call(lastMap, hit.token)) return;
-      found.push({ start: hit.start, end: hit.end, chip: hit.token, real: lastMap[hit.token] });
+      var key = RoboVeilRedact.lookupToken(lastMap, hit.label, hit.num);
+      if (!key) {
+        if (missing.indexOf(hit.token) < 0) missing.push(hit.token);
+        return;
+      }
+      found.push({ start: hit.start, end: hit.end, chip: hit.raw || hit.token, real: lastMap[key], token: hit.token });
     });
     var keys = Object.keys(lastMap).filter(function (key) {
       return key && key.charAt(0) !== "[" && String(lastMap[key] || "").length >= 2;
@@ -371,22 +378,60 @@
     });
   }
 
+  function fillElement(el, text, hits) {
+    var frag = document.createDocumentFragment();
+    var cursor = 0;
+    hits.forEach(function (hit) {
+      if (hit.start < cursor) return;
+      if (hit.start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, hit.start)));
+      if (swap) {
+        frag.appendChild(document.createTextNode(hit.real));
+      } else {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "rv-chip";
+        btn._rvToken = hit.chip;
+        btn._rvValue = hit.real;
+        btn._rvShown = false;
+        btn.textContent = hit.chip;
+        var colors = chipColor(hit.token);
+        btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";transition:transform .2s ease, filter .2s ease;";
+        btn.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          btn._rvShown = !btn._rvShown;
+          btn.textContent = btn._rvShown ? btn._rvValue : btn._rvToken;
+        });
+        frag.appendChild(btn);
+      }
+      cursor = hit.end;
+    });
+    if (cursor < text.length) frag.appendChild(document.createTextNode(text.slice(cursor)));
+    el.textContent = "";
+    el.appendChild(frag);
+  }
+
   function decorateRoot(root) {
     if (!root || !lastMap) return;
-    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    var pending = [];
-    var node;
-    while ((node = walker.nextNode())) {
-      if (node.nodeValue && collectHits(node.nodeValue).length) pending.push(node);
+    var leaves = [root].concat(Array.prototype.slice.call(root.querySelectorAll("p, li, span, div, td, h1, h2, h3, h4")));
+    for (var i = leaves.length - 1; i >= 0; i--) {
+      var el = leaves[i];
+      if (!el || el.closest("[data-roboveil-keep], #prompt, #prompt-textarea, #roboveil-root, button.rv-chip")) continue;
+      if (el.querySelector && el.querySelector("p, ul, ol, li, table")) continue;
+      if (!swap && el.querySelector && el.querySelector("button.rv-chip")) continue;
+      var text = el.textContent || "";
+      var hits = collectHits(text);
+      if (!hits.length) continue;
+      fillElement(el, text, hits);
     }
-    pending.forEach(paintNode);
   }
 
   function messageRoots() {
-    var roots = [];
-    document.querySelectorAll("[data-message-author-role]").forEach(function (node) { roots.push(node); });
-    var screen = document.getElementById("screen");
-    if (screen) roots.push(screen);
+    var sel = "[data-message-author-role], [data-testid='conversation-turn'], [data-testid*='conversation-turn'], .markdown, #screen";
+    var nodes = Array.prototype.slice.call(document.querySelectorAll(sel));
+    var roots = nodes.filter(function (node) {
+      return !nodes.some(function (other) { return other !== node && other.contains(node); });
+    });
     if (!roots.length) {
       var main = document.querySelector("main") || document.querySelector("[role='main']") || document.body;
       if (main) roots.push(main);
@@ -451,9 +496,11 @@
   function redrawScreen() {
     if (!lastMap || painting) return;
     painting = true;
+    missing = [];
     try {
       messageRoots().forEach(decorateRoot);
       attachCopyButtons();
+      if (widget && widget.setMissing) widget.setMissing(missing);
     } finally { painting = false; }
   }
 
@@ -487,13 +534,8 @@
       scheduled = true;
       requestAnimationFrame(function () {
         scheduled = false;
-        painting = true;
-        try {
-          maskEcho();
-          redrawScreen();
-        } finally {
-          painting = false;
-        }
+        if (!swap) maskEcho();
+        redrawScreen();
       });
     });
     onReady(function () {

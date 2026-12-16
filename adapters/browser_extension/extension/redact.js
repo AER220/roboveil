@@ -832,6 +832,18 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return hits;
   }
 
+  function missingTokens(text, map) {
+    var seen = {};
+    var out = [];
+    placeholderHits(text).forEach(function (hit) {
+      if (lookupToken(map, hit.label, hit.num)) return;
+      if (seen[hit.token]) return;
+      seen[hit.token] = 1;
+      out.push(hit.token);
+    });
+    return out;
+  }
+
   function unmask(text, map) {
     if (!text) return "";
     if (!map) return text;
@@ -1059,6 +1071,8 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     rewriteClipboard: rewriteClipboard,
     matchCase: matchCase,
     placeholderHits: placeholderHits,
+    lookupToken: lookupToken,
+    missingTokens: missingTokens,
     rewritePayload: rewritePayload
   };
 });

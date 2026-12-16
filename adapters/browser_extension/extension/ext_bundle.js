@@ -956,6 +956,18 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return hits;
   }
 
+  function missingTokens(text, map) {
+    var seen = {};
+    var out = [];
+    placeholderHits(text).forEach(function (hit) {
+      if (lookupToken(map, hit.label, hit.num)) return;
+      if (seen[hit.token]) return;
+      seen[hit.token] = 1;
+      out.push(hit.token);
+    });
+    return out;
+  }
+
   function unmask(text, map) {
     if (!text) return "";
     if (!map) return text;
@@ -1183,6 +1195,8 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     rewriteClipboard: rewriteClipboard,
     matchCase: matchCase,
     placeholderHits: placeholderHits,
+    lookupToken: lookupToken,
+    missingTokens: missingTokens,
     rewritePayload: rewritePayload
   };
 });
@@ -2398,14 +2412,14 @@ not touch the DOM, so the node tests can run them.
     box = box || {};
     var width = view && view.width ? view.width : 1280;
     var height = view && view.height ? view.height : 800;
-    var maxW = Math.max(280, Math.min(720, width - 16));
-    var maxH = Math.max(240, Math.min(860, height - 24));
-    var w = typeof box.w === "number" ? box.w : 360;
-    var h = typeof box.h === "number" ? box.h : 460;
+    var maxW = Math.max(280, Math.min(760, width - 16));
+    var maxH = Math.max(280, Math.min(height - 24, 980));
+    var w = typeof box.w === "number" ? box.w : 420;
+    var h = typeof box.h === "number" ? box.h : 560;
     var font = typeof box.font === "number" ? box.font : 14;
     return {
       w: Math.round(Math.max(280, Math.min(maxW, w))),
-      h: Math.round(Math.max(240, Math.min(maxH, h))),
+      h: Math.round(Math.max(280, Math.min(maxH, h))),
       font: Math.round(Math.max(12, Math.min(20, font)))
     };
   }
@@ -2480,8 +2494,8 @@ not touch the DOM, so the node tests can run them.
     ".tab:hover, .tab:focus { width: 28px; }",
     ".card {",
     "  position: fixed; top: 64px; right: 16px; z-index: 2147483646;",
-    "  width: 360px; height: 460px; max-height: 460px; overflow: auto;",
-    "  padding: 14px 14px 12px; border-radius: 18px; pointer-events: auto;",
+    "  width: 420px; height: 560px; max-height: none; overflow: hidden;",
+    "  padding: 0; border-radius: 18px; pointer-events: auto;",
     "  background: color-mix(in srgb, #ffffff 86%, transparent);",
     "  color: #1c2b3a; border: 1px solid rgba(213,223,235,.9);",
     "  box-shadow: 0 18px 50px rgba(12,20,36,.18);",
@@ -2533,8 +2547,25 @@ not touch the DOM, so the node tests can run them.
     ".qtip { display: none; position: absolute; z-index: 8; left: 0; top: calc(100% + 6px); width: 220px; padding: 8px 10px; border-radius: 10px; background: #0c1424; color: #f8fafc; font-size: 12px; font-weight: 500; line-height: 1.35; box-shadow: 0 8px 20px rgba(12,20,36,.28); }",
     ".tipwrap:hover .qtip, .tipwrap:focus-within .qtip, .tipwrap.open .qtip { display: block; }",
     ".pillwrap .qtip, .mode > .tipwrap .qtip { left: auto; right: 0; }",
-    ".grip { position: absolute; right: 4px; bottom: 4px; width: 18px; height: 18px; border: 0; padding: 0; background: transparent; cursor: nwse-resize; }",
-    ".grip:before { content: \"\"; position: absolute; right: 3px; bottom: 3px; width: 9px; height: 9px; border-right: 2px solid #3e5166; border-bottom: 2px solid #3e5166; }",
+    ".body { height: 100%; overflow: auto; padding: 14px 16px 18px; }",
+    ".edge { position: absolute; z-index: 6; border: 0; padding: 0; background: transparent; }",
+    ".edge:after { content: \"\"; position: absolute; background: #0b4f8a; border-radius: 99px; opacity: .7; }",
+    ".edge.n, .edge.s { left: 18px; right: 18px; height: 12px; cursor: ns-resize; }",
+    ".edge.n { top: -2px; } .edge.s { bottom: -2px; }",
+    ".edge.n:after, .edge.s:after { left: 28%; right: 28%; height: 4px; top: 4px; }",
+    ".edge.e, .edge.w { top: 18px; bottom: 18px; width: 14px; cursor: ew-resize; }",
+    ".edge.e { right: -2px; } .edge.w { left: -2px; }",
+    ".edge.w:after, .edge.e:after { top: 22%; bottom: 22%; width: 5px; left: 4px; }",
+    ".edge.nw, .edge.ne, .edge.sw, .edge.se { width: 18px; height: 18px; }",
+    ".edge.nw { top: -2px; left: -2px; cursor: nwse-resize; }",
+    ".edge.ne { top: -2px; right: -2px; cursor: nesw-resize; }",
+    ".edge.sw { bottom: -2px; left: -2px; cursor: nesw-resize; }",
+    ".edge.se { bottom: -2px; right: -2px; cursor: nwse-resize; }",
+    ".edge.nw:after, .edge.ne:after, .edge.sw:after, .edge.se:after { width: 10px; height: 10px; background: transparent; border-color: #0b4f8a; border-style: solid; opacity: 1; }",
+    ".edge.nw:after { top: 3px; left: 3px; border-width: 3px 0 0 3px; }",
+    ".edge.ne:after { top: 3px; right: 3px; border-width: 3px 3px 0 0; }",
+    ".edge.sw:after { bottom: 3px; left: 3px; border-width: 0 0 3px 3px; }",
+    ".edge.se:after { bottom: 3px; right: 3px; border-width: 0 3px 3px 0; }",
     "details.words { margin-top: 10px; font-size: 13px; }",
     "details.words summary { cursor: pointer; font-weight: 700; color: #122033; }",
     "textarea, input.term { width: 100%; margin-top: 6px; border: 1px solid #d5dfeb; border-radius: 8px; padding: 6px 8px; font: 13px/1.4 inherit; color: inherit; background: transparent; }",
@@ -2651,6 +2682,9 @@ not touch the DOM, so the node tests can run them.
 
     var head = el("div", "head");
     var title = el("h2", "", "RoboVeil");
+    var titleLab = el("span", "lab");
+    titleLab.appendChild(title);
+    titleLab.appendChild(tipButton("Drag this bar to move the window. Expand opens a large view."));
     var helpBtn = el("button", "link", "Help");
     helpBtn.type = "button";
     helpBtn.setAttribute("aria-label", "Explain these controls");
@@ -2665,7 +2699,11 @@ not touch the DOM, so the node tests can run them.
     bigger.setAttribute("aria-label", "Larger text");
     sizer.appendChild(smaller);
     sizer.appendChild(bigger);
-    head.appendChild(title);
+    var expand = el("button", "link", "Expand");
+    expand.type = "button";
+    expand.id = "rv-expand";
+    head.appendChild(titleLab);
+    head.appendChild(expand);
     head.appendChild(sizer);
     head.appendChild(helpBtn);
     head.appendChild(dockBtn);
@@ -2726,8 +2764,12 @@ not touch the DOM, so the node tests can run them.
       });
       hintRow.appendChild(btn);
     });
+    hintRow.appendChild(tipButton("Off hides hints. Light is the usual hint. Rich adds a little more context."));
     var copyRow = el("label", "row");
-    copyRow.appendChild(el("span", "", "Copy real details"));
+    var copyLab = el("span", "lab");
+    copyLab.appendChild(el("span", "", "Copy real details"));
+    copyLab.appendChild(tipButton("A copy from a reply puts the real text on this computer's clipboard."));
+    copyRow.appendChild(copyLab);
     var copyInput = el("input");
     copyInput.type = "checkbox";
     copyInput.id = "rv-copy";
@@ -2790,6 +2832,7 @@ not touch the DOM, so the node tests can run them.
     allFilter.id = "rv-filter-all";
     filterRow.appendChild(chatFilter);
     filterRow.appendChild(allFilter);
+    filterRow.appendChild(tipButton("This chat shows only details from the open chat. All shows the whole book."));
     card.appendChild(modeRow);
     card.appendChild(modeTip);
     card.appendChild(filterRow);
@@ -2817,21 +2860,36 @@ not touch the DOM, so the node tests can run them.
     words.appendChild(customBox);
     words.appendChild(saveWords);
     var settings = el("details", "words");
-    settings.appendChild(el("summary", "", "Settings"));
+    var settingsSummary = el("summary");
+    var settingsLab = el("span", "lab");
+    settingsLab.appendChild(document.createTextNode("Settings"));
+    settingsLab.appendChild(tipButton("Hint level, copy, custom words, and the identity book backup live here."));
+    settingsSummary.appendChild(settingsLab);
+    settings.appendChild(settingsSummary);
     settings.appendChild(hintRow);
     settings.appendChild(copyRow);
     settings.appendChild(words);
     settings.appendChild(exportBtn);
     settings.appendChild(importBtn);
     settings.appendChild(importFile);
+    var missingNote = el("p", "warn");
+    missingNote.id = "rv-missing";
+    missingNote.hidden = true;
     card.appendChild(hiddenBox);
+    card.appendChild(missingNote);
     card.appendChild(tools);
     card.appendChild(recent);
     card.appendChild(settings);
-    var grip = el("button", "grip");
-    grip.type = "button";
-    grip.setAttribute("aria-label", "Resize panel");
-    card.appendChild(grip);
+    var body = el("div", "body");
+    while (card.firstChild) body.appendChild(card.firstChild);
+    card.appendChild(body);
+    ["n", "s", "e", "w", "nw", "ne", "sw", "se"].forEach(function (dir) {
+      var handle = el("button", "edge " + dir);
+      handle.type = "button";
+      handle.setAttribute("aria-label", "Resize from the " + dir + " side");
+      handle.addEventListener("pointerdown", function (ev) { startResize(ev, dir); });
+      card.appendChild(handle);
+    });
     shadow.appendChild(pillWrap);
     shadow.appendChild(tab);
     shadow.appendChild(card);
@@ -2839,7 +2897,8 @@ not touch the DOM, so the node tests can run them.
 
     var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "smart", hintLevel: "light", copyReal: true, listScope: "chat", menuId: "", help: false, confirmSend: false, count: 0, sends: [], hidden: [], book: [], revealed: {} };
     var place = { x: null, y: null, docked: false };
-    var box = { w: 360, h: 460, font: 14 };
+    var box = { w: 420, h: 560, font: 14 };
+    var modest = null;
     var dragging = false;
     var resizing = false;
     var boxReady = false;
@@ -2853,6 +2912,7 @@ not touch the DOM, so the node tests can run them.
       card.style.height = box.h + "px";
       card.style.maxHeight = box.h + "px";
       card.style.fontSize = box.font + "px";
+      if (expand) expand.textContent = box.w >= 600 ? "Shrink" : "Expand";
       if (place.x != null) {
         var left = Math.max(8, Math.min(place.x, window.innerWidth - box.w - 8));
         var top = Math.max(8, Math.min(place.y + 48, window.innerHeight - 80));
@@ -3094,33 +3154,67 @@ not touch the DOM, so the node tests can run them.
       applyBox();
       saveBox();
     });
-    grip.addEventListener("pointerdown", function (ev) {
+    function startResize(ev, dir) {
       ev.preventDefault();
       ev.stopPropagation();
       resizing = true;
       var rect = card.getBoundingClientRect();
-      place.x = rect.left;
-      place.y = Math.max(0, rect.top - 48);
-      card.style.right = "auto";
       var startX = ev.clientX;
       var startY = ev.clientY;
-      var startW = box.w;
-      var startH = box.h;
-      var growRight = true;
+      var startL = rect.left;
+      var startT = rect.top;
+      var startW = rect.width;
+      var startH = rect.height;
       function move(e) {
         var dx = e.clientX - startX;
-        box.w = startW + (growRight ? dx : -dx);
-        box.h = startH + (e.clientY - startY);
-        applyBox();
+        var dy = e.clientY - startY;
+        var left = startL;
+        var top = startT;
+        var w = startW;
+        var h = startH;
+        if (dir.indexOf("e") >= 0) w = startW + dx;
+        if (dir.indexOf("s") >= 0) h = startH + dy;
+        if (dir.indexOf("w") >= 0) { w = startW - dx; left = startL + dx; }
+        if (dir.indexOf("n") >= 0) { h = startH - dy; top = startT + dy; }
+        var next = RoboVeilComposer.clampPanel({ w: w, h: h, font: box.font }, { width: window.innerWidth, height: window.innerHeight });
+        if (dir.indexOf("w") >= 0) left = startL + (startW - next.w);
+        if (dir.indexOf("n") >= 0) top = startT + (startH - next.h);
+        left = Math.max(8, Math.min(left, window.innerWidth - next.w - 8));
+        top = Math.max(8, Math.min(top, window.innerHeight - next.h - 8));
+        box.w = next.w;
+        box.h = next.h;
+        place.x = Math.round(left);
+        place.y = Math.round(top - 48);
+        card.style.right = "auto";
+        applyPlace();
       }
       function up() {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
         resizing = false;
         saveBox();
+        savePlace();
       }
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
+    }
+    expand.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      if (box.w < 600) {
+        modest = { w: box.w, h: box.h };
+        box.w = 640;
+        box.h = Math.round(window.innerHeight * 0.82);
+      } else {
+        box.w = modest ? modest.w : 420;
+        box.h = modest ? modest.h : 560;
+        modest = null;
+      }
+      place.x = Math.max(8, window.innerWidth - box.w - 16);
+      place.y = 16;
+      card.style.right = "auto";
+      applyPlace();
+      saveBox();
+      savePlace();
     });
     tab.addEventListener("click", function () {
       place.docked = false;
@@ -3128,8 +3222,8 @@ not touch the DOM, so the node tests can run them.
       savePlace();
     });
     head.addEventListener("pointerdown", function (ev) {
-      if (ev.target === dockBtn) return;
-      var rect = pill.getBoundingClientRect();
+      if (ev.target.closest && ev.target.closest("button, .tipwrap")) return;
+      var rect = card.getBoundingClientRect();
       var startX = ev.clientX;
       var startY = ev.clientY;
       var originX = rect.left;
@@ -3142,15 +3236,12 @@ not touch the DOM, so the node tests can run them.
         dragging = true;
         var x = originX + dx;
         var y = originY + dy;
-        var w = pill.offsetWidth || 160;
-        var h = 40;
-        if (x < 24) x = 8;
-        if (y < 24) y = 8;
-        if (window.innerWidth - (x + w) < 24) x = Math.max(8, window.innerWidth - w - 8);
-        if (window.innerHeight - (y + h) < 24) y = Math.max(8, window.innerHeight - h - 8);
+        x = Math.max(8, Math.min(x, window.innerWidth - box.w - 8));
+        y = Math.max(8, Math.min(y, window.innerHeight - box.h - 8));
         place.x = Math.round(x);
-        place.y = Math.round(y);
+        place.y = Math.round(y - 48);
         place.docked = false;
+        card.style.right = "auto";
         applyPlace();
       }
       function up() {
@@ -3265,7 +3356,14 @@ not touch the DOM, so the node tests can run them.
       render: render,
       toggle: function () { setOpen(!state.open); },
       open: function () { setOpen(true); },
-      showValues: function () { state.showValues = true; paint(); }
+      showValues: function () { state.showValues = true; paint(); },
+      setMissing: function (list) {
+        var names = list || [];
+        missingNote.hidden = !names.length;
+        missingNote.textContent = names.length
+          ? "No saved value for " + names.join(", ") + ". It may have been sent from another tab."
+          : "";
+      }
     };
   }
 
@@ -3281,7 +3379,8 @@ not touch the DOM, so the node tests can run them.
   var path = location.pathname || "";
   var DEMO = document.documentElement.dataset.roboveilDemo === "1"
     || /\/demo\/?$/.test(path)
-    || /(?:^|\/)test_page\.html$/.test(path);
+    || /(?:^|\/)test_page\.html$/.test(path)
+    || /(?:^|\/)chatgpt_thread\.html$/.test(path);
   var HARNESS = document.documentElement.dataset.roboveilComposer === "1";
   var CHAT = /^(?:[\w-]+\.)*(?:chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com)$/i.test(location.hostname);
   var MAIL = RoboVeilComposer.isMailHost(location.hostname);
@@ -3531,14 +3630,20 @@ not touch the DOM, so the node tests can run them.
     return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
 
+  var missing = [];
+
   function collectHits(text) {
     var found = [];
     function overlaps(start, end) {
       return found.some(function (hit) { return start < hit.end && hit.start < end; });
     }
     RoboVeilRedact.placeholderHits(text).forEach(function (hit) {
-      if (!Object.prototype.hasOwnProperty.call(lastMap, hit.token)) return;
-      found.push({ start: hit.start, end: hit.end, chip: hit.token, real: lastMap[hit.token] });
+      var key = RoboVeilRedact.lookupToken(lastMap, hit.label, hit.num);
+      if (!key) {
+        if (missing.indexOf(hit.token) < 0) missing.push(hit.token);
+        return;
+      }
+      found.push({ start: hit.start, end: hit.end, chip: hit.raw || hit.token, real: lastMap[key], token: hit.token });
     });
     var keys = Object.keys(lastMap).filter(function (key) {
       return key && key.charAt(0) !== "[" && String(lastMap[key] || "").length >= 2;
@@ -3646,22 +3751,60 @@ not touch the DOM, so the node tests can run them.
     });
   }
 
+  function fillElement(el, text, hits) {
+    var frag = document.createDocumentFragment();
+    var cursor = 0;
+    hits.forEach(function (hit) {
+      if (hit.start < cursor) return;
+      if (hit.start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, hit.start)));
+      if (swap) {
+        frag.appendChild(document.createTextNode(hit.real));
+      } else {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "rv-chip";
+        btn._rvToken = hit.chip;
+        btn._rvValue = hit.real;
+        btn._rvShown = false;
+        btn.textContent = hit.chip;
+        var colors = chipColor(hit.token);
+        btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";transition:transform .2s ease, filter .2s ease;";
+        btn.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          btn._rvShown = !btn._rvShown;
+          btn.textContent = btn._rvShown ? btn._rvValue : btn._rvToken;
+        });
+        frag.appendChild(btn);
+      }
+      cursor = hit.end;
+    });
+    if (cursor < text.length) frag.appendChild(document.createTextNode(text.slice(cursor)));
+    el.textContent = "";
+    el.appendChild(frag);
+  }
+
   function decorateRoot(root) {
     if (!root || !lastMap) return;
-    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    var pending = [];
-    var node;
-    while ((node = walker.nextNode())) {
-      if (node.nodeValue && collectHits(node.nodeValue).length) pending.push(node);
+    var leaves = [root].concat(Array.prototype.slice.call(root.querySelectorAll("p, li, span, div, td, h1, h2, h3, h4")));
+    for (var i = leaves.length - 1; i >= 0; i--) {
+      var el = leaves[i];
+      if (!el || el.closest("[data-roboveil-keep], #prompt, #prompt-textarea, #roboveil-root, button.rv-chip")) continue;
+      if (el.querySelector && el.querySelector("p, ul, ol, li, table")) continue;
+      if (!swap && el.querySelector && el.querySelector("button.rv-chip")) continue;
+      var text = el.textContent || "";
+      var hits = collectHits(text);
+      if (!hits.length) continue;
+      fillElement(el, text, hits);
     }
-    pending.forEach(paintNode);
   }
 
   function messageRoots() {
-    var roots = [];
-    document.querySelectorAll("[data-message-author-role]").forEach(function (node) { roots.push(node); });
-    var screen = document.getElementById("screen");
-    if (screen) roots.push(screen);
+    var sel = "[data-message-author-role], [data-testid='conversation-turn'], [data-testid*='conversation-turn'], .markdown, #screen";
+    var nodes = Array.prototype.slice.call(document.querySelectorAll(sel));
+    var roots = nodes.filter(function (node) {
+      return !nodes.some(function (other) { return other !== node && other.contains(node); });
+    });
     if (!roots.length) {
       var main = document.querySelector("main") || document.querySelector("[role='main']") || document.body;
       if (main) roots.push(main);
@@ -3726,9 +3869,11 @@ not touch the DOM, so the node tests can run them.
   function redrawScreen() {
     if (!lastMap || painting) return;
     painting = true;
+    missing = [];
     try {
       messageRoots().forEach(decorateRoot);
       attachCopyButtons();
+      if (widget && widget.setMissing) widget.setMissing(missing);
     } finally { painting = false; }
   }
 
@@ -3762,13 +3907,8 @@ not touch the DOM, so the node tests can run them.
       scheduled = true;
       requestAnimationFrame(function () {
         scheduled = false;
-        painting = true;
-        try {
-          maskEcho();
-          redrawScreen();
-        } finally {
-          painting = false;
-        }
+        if (!swap) maskEcho();
+        redrawScreen();
       });
     });
     onReady(function () {

@@ -185,8 +185,8 @@ test("a readback without brackets still counts as verified when the tags and no 
 
 test("a panel size stays inside the screen and inside the text range", () => {
   const big = c.clampPanel({ w: 4000, h: 20, font: 40 }, { width: 1280, height: 800 });
-  assert.equal(big.w, 720);
-  assert.equal(big.h, 240);
+  assert.equal(big.w, 760);
+  assert.equal(big.h, 280);
   assert.equal(big.font, 20);
   const small = c.clampPanel({ w: 10, h: 9000, font: 8 }, { width: 900, height: 700 });
   assert.equal(small.w, 280);
