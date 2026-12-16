@@ -247,9 +247,11 @@
   function skipNode(node) {
     var parent = node.parentElement;
     if (!parent) return true;
-    if (parent.closest("[data-roboveil-keep], textarea, input, #prompt-textarea, #prompt, #roboveil-root, button.rv-chip")) return true;
+    if (parent.closest("[data-roboveil-keep], textarea, input, #prompt-textarea, #mobile-composer-prompt, #prompt, #roboveil-root, button.rv-chip, .rv-overlay")) return true;
     var editable = parent.closest("[contenteditable='true']");
-    if (editable && !editable.closest("[data-message-author-role]")) return true;
+    if (!editable) return false;
+    if (editable.id === "prompt-textarea" || editable.id === "mobile-composer-prompt" || editable.id === "prompt") return true;
+    if (editable.getAttribute("data-testid") === "prompt-textarea") return true;
     return false;
   }
 
@@ -411,24 +413,47 @@
     el.appendChild(frag);
   }
 
+  function wholeTags(text) {
+    return String(text || "").match(/\[[A-Za-z][A-Za-z0-9]*_\d+(?::[^\]]*)?\]|\b[A-Za-z][A-Za-z0-9]*_\d+\b(?::\s*[^\[\]\n.]{1,40})?/g) || [];
+  }
+
   function decorateRoot(root) {
     if (!root || !lastMap) return;
-    var leaves = [root].concat(Array.prototype.slice.call(root.querySelectorAll("p, li, span, div, td, h1, h2, h3, h4")));
-    for (var i = leaves.length - 1; i >= 0; i--) {
-      var el = leaves[i];
-      if (!el || el.closest("[data-roboveil-keep], #prompt, #prompt-textarea, #roboveil-root, button.rv-chip")) continue;
-      if (el.querySelector && el.querySelector("p, ul, ol, li, table")) continue;
-      if (!swap && el.querySelector && el.querySelector("button.rv-chip")) continue;
+    var leaves = [root].concat(Array.prototype.slice.call(root.querySelectorAll("p, li, span, div, strong, em, td, h1, h2, h3, h4")));
+    var targets = [];
+    leaves.forEach(function (el) {
+      if (!el || el.closest("[data-roboveil-keep], #prompt, #prompt-textarea, #mobile-composer-prompt, #roboveil-root, button.rv-chip, .rv-overlay")) return;
+      if (!swap && el.querySelector && el.querySelector("button.rv-chip")) return;
+      var text = el.textContent || "";
+      var tags = wholeTags(text);
+      if (!tags.length) return;
+      var kids = el.querySelectorAll ? el.querySelectorAll("p, li, span, div, strong, em, td") : [];
+      for (var i = 0; i < kids.length; i++) {
+        var childText = kids[i].textContent || "";
+        if (tags.some(function (tag) { return childText.indexOf(tag) >= 0; })) return;
+      }
+      targets.push(el);
+    });
+    targets.forEach(function (el) {
       var text = el.textContent || "";
       var hits = collectHits(text);
-      if (!hits.length) continue;
+      if (!hits.length) return;
       fillElement(el, text, hits);
-    }
+    });
+  }
+
+  function collectDeep(sel, root, out) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll(sel).forEach(function (node) { out.push(node); });
+    root.querySelectorAll("*").forEach(function (node) {
+      if (node.shadowRoot) collectDeep(sel, node.shadowRoot, out);
+    });
   }
 
   function messageRoots() {
-    var sel = "[data-message-author-role], [data-testid='conversation-turn'], [data-testid*='conversation-turn'], .markdown, #screen";
-    var nodes = Array.prototype.slice.call(document.querySelectorAll(sel));
+    var sel = "[data-message-author-role], [data-testid='conversation-turn'], [data-testid*='conversation-turn'], .markdown, #screen, [data-message-id]";
+    var nodes = [];
+    collectDeep(sel, document, nodes);
     var roots = nodes.filter(function (node) {
       return !nodes.some(function (other) { return other !== node && other.contains(node); });
     });
@@ -493,15 +518,25 @@
     });
   }
 
+  var lastStat = { found: 0, swapped: 0, missing: 0 };
+
   function redrawScreen() {
-    if (!lastMap || painting) return;
-    painting = true;
+    if (!lastMap) return;
     missing = [];
-    try {
-      messageRoots().forEach(decorateRoot);
-      attachCopyButtons();
-      if (widget && widget.setMissing) widget.setMissing(missing);
-    } finally { painting = false; }
+    var roots = messageRoots();
+    var blob = roots.map(function (node) { return node.innerText || ""; }).join("\n");
+    var hits = RoboVeilRedact.placeholderHits(blob);
+    if (hits.length) {
+      var swapped = 0;
+      hits.forEach(function (hit) {
+        if (RoboVeilRedact.lookupToken(lastMap, hit.label, hit.num)) swapped += 1;
+      });
+      lastStat = { found: hits.length, swapped: swapped, missing: hits.length - swapped };
+    }
+    roots.forEach(decorateRoot);
+    attachCopyButtons();
+    if (widget && widget.setSwapStat) widget.setSwapStat(lastStat);
+    if (widget && widget.setMissing) widget.setMissing(missing);
   }
 
   document.addEventListener("copy", function (ev) {
@@ -527,21 +562,60 @@
   }
 
   if (CHAT || HARNESS || MAIL || DEMO) {
-    var scheduled = false;
     var painting = false;
-    var observer = new MutationObserver(function () {
-      if (painting || scheduled) return;
-      scheduled = true;
-      requestAnimationFrame(function () {
-        scheduled = false;
+    var pending = false;
+    var swapTimer = 0;
+    var seenShadows = typeof WeakSet === "function" ? new WeakSet() : null;
+    function watchShadows(root) {
+      if (!root || !root.querySelectorAll || !observer) return;
+      root.querySelectorAll("*").forEach(function (node) {
+        var sr = node.shadowRoot;
+        if (!sr || (seenShadows && seenShadows.has(sr))) return;
+        if (seenShadows) seenShadows.add(sr);
+        observer.observe(sr, { subtree: true, childList: true, characterData: true });
+        watchShadows(sr);
+      });
+    }
+    function runSwap() {
+      if (painting) {
+        pending = true;
+        return;
+      }
+      painting = true;
+      pending = false;
+      try {
+        watchShadows(document);
         if (!swap) maskEcho();
         redrawScreen();
-      });
-    });
+      } finally {
+        painting = false;
+        if (pending) {
+          pending = false;
+          setTimeout(runSwap, 30);
+        }
+      }
+    }
+    function scheduleSwap() {
+      clearTimeout(swapTimer);
+      swapTimer = setTimeout(runSwap, 40);
+    }
+    var observer = new MutationObserver(function () { scheduleSwap(); });
     onReady(function () {
-      var root = document.body || document.querySelector("main");
+      var root = document.documentElement || document.body;
       if (root) observer.observe(root, { subtree: true, childList: true, characterData: true });
+      watchShadows(document);
+      scheduleSwap();
     });
+    window.addEventListener("popstate", function () { refresh(); scheduleSwap(); });
+    var pushState = history.pushState;
+    if (pushState) {
+      history.pushState = function () {
+        var out = pushState.apply(this, arguments);
+        refresh();
+        scheduleSwap();
+        return out;
+      };
+    }
   }
 
   function chipClass(type) {

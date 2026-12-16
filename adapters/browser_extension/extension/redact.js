@@ -809,12 +809,12 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return "";
   }
 
-  var PLACE = /(\*{0,2})\[([A-Za-z][A-Za-z0-9]*)_(\d+)(?::[^\]]*)?\]('s)?(\*{0,2})|\b([A-Za-z][A-Za-z0-9]*)_(\d+)('s)?\b/g;
+  var PLACE = /(\*{0,2})\[([A-Za-z][A-Za-z0-9]*)_(\d+)(?::[^\]]*)?\]('s)?(\*{0,2})|\b([A-Za-z][A-Za-z0-9]*)_(\d+)(?::\s*[^\[\]\n.]{0,40})?('s)?/g;
 
   function placeholderHits(text) {
     var hits = [];
     if (!text) return hits;
-    var re = /(\*{0,2})\[([A-Za-z][A-Za-z0-9]*)_(\d+)(?::[^\]]*)?\]('s)?(\*{0,2})|\b([A-Za-z][A-Za-z0-9]*)_(\d+)('s)?\b/g;
+    var re = /(\*{0,2})\[([A-Za-z][A-Za-z0-9]*)_(\d+)(?::[^\]]*)?\]('s)?(\*{0,2})|\b([A-Za-z][A-Za-z0-9]*)_(\d+)(?::\s*[^\[\]\n.]{0,40})?('s)?/g;
     var match;
     while ((match = re.exec(text))) {
       var label = match[2] || match[6];

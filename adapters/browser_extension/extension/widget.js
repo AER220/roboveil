@@ -279,6 +279,9 @@
     swapInput.id = "rv-swap";
     swapInput.checked = true;
     swapRow.appendChild(swapInput);
+    var swapStat = el("p", "hint");
+    swapStat.id = "rv-swap-stat";
+    swapStat.textContent = "Swap: 0 tags found, 0 swapped, 0 missing values";
     var modeRow = el("div", "mode");
     var smartBtn = el("button", "modebtn on", "Smart tags");
     smartBtn.type = "button";
@@ -361,6 +364,7 @@
     card.appendChild(helpBox);
     card.appendChild(protect);
     card.appendChild(swapRow);
+    card.appendChild(swapStat);
     var filterRow = el("div", "mode");
     var chatFilter = el("button", "modebtn on", "This chat");
     chatFilter.type = "button";
@@ -895,6 +899,10 @@
       toggle: function () { setOpen(!state.open); },
       open: function () { setOpen(true); },
       showValues: function () { state.showValues = true; paint(); },
+      setSwapStat: function (stat) {
+        stat = stat || {};
+        swapStat.textContent = "Swap: " + (stat.found || 0) + " tags found, " + (stat.swapped || 0) + " swapped, " + (stat.missing || 0) + " missing values";
+      },
       setMissing: function (list) {
         var names = list || [];
         missingNote.hidden = !names.length;

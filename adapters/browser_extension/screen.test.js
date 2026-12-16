@@ -29,6 +29,13 @@ test("hint tags in a streamed list reveal the real values", () => {
   assert.equal(shown.includes(": personal"), false);
 });
 
+test("a tag without brackets still drops the hint suffix", () => {
+  assert.equal(r.unmask("Name: Person_1: me", MAP), "Name: Jane Doe");
+  assert.equal(r.unmask("Email: Email_1: personal", MAP), "Email: jane@example.com");
+  assert.equal(r.unmask("Hello, [Person_1]!", MAP), "Hello, Jane Doe!");
+  assert.equal(r.unmask("Phone: [Phone_1: US]", MAP), "Phone: 315-555-0100");
+});
+
 test("a split tag still matches when the pieces are joined", () => {
   const joined = "[" + "Person_1: me" + "]";
   assert.equal(r.unmask(joined, MAP), "Jane Doe");
