@@ -422,6 +422,16 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return FIRST;
   }
 
+  function cueNameOk(words) {
+    if (!words.length || words.length > 3) return false;
+    for (var i = 0; i < words.length; i++) {
+      var low = words[i].toLowerCase().replace(/\.$/, "");
+      if (!/^[a-zA-Z][a-zA-Z'’.-]{1,30}$/.test(words[i])) return false;
+      if (NAME_STOP[low] || NAME_BAD[low]) return false;
+    }
+    return true;
+  }
+
   function nameTokensOk(words) {
     if (!words.length || words.length > 3) return false;
     var phrase = words.join(" ").toLowerCase();
@@ -437,12 +447,12 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
   }
 
   function nameSpans(text, spans) {
-    var cue = /\b(?:my\s+name\s+is|name\s+is|i\s*am|i['’]?m|this\s+is|call\s+me|signed|regards|thanks|thank\s+you|best|from\s*:|to\s*:|dear|hi|hello)\s+([A-Z][A-Za-z'’.-]*(?:\s+[A-Z][A-Za-z'’.-]*){0,2})/gi;
+    var cue = /\b(?:my\s+name\s+is|name\s+is|i\s*am|i['’]?m|this\s+is|call\s+me|signed|regards|thanks|thank\s+you|best|from\s*:|to\s*:|dear|hi|hello)\s+([A-Za-z][A-Za-z'’\-]*(?:\s+[A-Za-z][A-Za-z'’\-]*){0,2})/gi;
     var match;
     while ((match = cue.exec(text))) {
       var captured = match[1];
       var words = captured.split(/\s+/).filter(Boolean);
-      if (!nameTokensOk(words)) continue;
+      if (!cueNameOk(words) && !nameTokensOk(words)) continue;
       var local = match[0].lastIndexOf(captured);
       pushMatch(spans, match.index + local, match.index + local + captured.length, "PERSON");
     }
@@ -451,6 +461,21 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     while ((match = pair.exec(text))) {
       if (!set[match[1].toLowerCase()]) continue;
       if (!nameTokensOk([match[1], match[2]])) continue;
+      pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
+    }
+    var caps = /\b([A-Z]{2,20})\s+([A-Z]{2,30})\b/g;
+    while ((match = caps.exec(text))) {
+      if (!set[match[1].toLowerCase()] || NAME_STOP[match[2].toLowerCase()]) continue;
+      pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
+    }
+    var mid = /\b([A-Z][a-z'’-]{1,20})\s+[A-Z]\.?\s+([A-Z][a-z'’-]{1,30})\b/g;
+    while ((match = mid.exec(text))) {
+      if (!set[match[1].toLowerCase()] || NAME_STOP[match[2].toLowerCase()]) continue;
+      pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
+    }
+    var flipped = /\b([A-Z][a-z'’-]{1,30}),\s+([A-Z][a-z'’-]{1,20})\b/g;
+    while ((match = flipped.exec(text))) {
+      if (!set[match[2].toLowerCase()] || NAME_STOP[match[1].toLowerCase()]) continue;
       pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
     }
     var beside = /([A-Z][a-z'’-]{2,20})\s+([A-Z][a-z'’-]{2,30})(?=[^\n]{0,60}(?:@|\+\d))/g
@@ -516,7 +541,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
   }
 
   function ssnSpans(text, spans) {
-    var dashed = /\b(\d{3})[ -](\d{2})[ -](\d{4})\b/g;
+    var dashed = /\b(\d{3})[ .\-](\d{2})[ .\-](\d{4})\b/g;
     var match;
     while ((match = dashed.exec(text))) {
       if (ssnOk(match[1] + match[2] + match[3])) pushMatch(spans, match.index, match.index + match[0].length, "US_SSN");
@@ -574,6 +599,16 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     var nanp = /(?:\+?1[\s.\-]*)?\(?[2-9]\d{2}\)?[\s.\-][2-9]\d{2}[\s.\-]\d{4}(?:\s*(?:ext\.?|x)\s*\d{1,6})?/g;
     while ((match = nanp.exec(src))) {
       pushMatch(spans, match.index, match.index + match[0].length, "PHONE_NUMBER");
+    }
+    var intl = /\b011[\s.\-]*[1-9](?:[\s.\-]*\d){7,14}\b/g;
+    while ((match = intl.exec(src))) {
+      pushMatch(spans, match.index, match.index + match[0].length, "PHONE_NUMBER");
+    }
+    var bare = /\b(?:call|phone|text|reach|dial|mobile)\b[^.\n]{0,24}?(\d{10})\b/gi;
+    while ((match = bare.exec(src))) {
+      var piece = match[1];
+      var at = match.index + match[0].lastIndexOf(piece);
+      pushMatch(spans, at, at + piece.length, "PHONE_NUMBER");
     }
   }
 
@@ -679,12 +714,91 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     while ((match = re.exec(text))) pushMatch(spans, match.index, match.index + match[0].trim().length, "HEALTH");
   }
 
+  function spokenSpans(text, spans) {
+    var words = { zero: "0", oh: "0", o: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9" };
+    var mult = { double: 2, triple: 3 };
+    var sep = { ",": 1, "-": 1, ".": 1, dash: 1, hyphen: 1, uh: 1, um: 1, er: 1, ah: 1, erm: 1, hmm: 1 };
+    var re = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+|[^\sA-Za-z\d]/g;
+    var toks = [];
+    var match;
+    while ((match = re.exec(text))) toks.push([match.index, match.index + match[0].length, match[0]]);
+    var cur = null;
+    var pending = 1;
+    function close() {
+      if (!cur) return;
+      var n = cur.digits.length;
+      var spokenEnough = cur.spoken > 0 || (cur.singles >= 7 && cur.singles === n);
+      if (n >= 3 && (spokenEnough || cur.multiplied)) {
+        var type = spokenType(cur);
+        if (type) pushMatch(spans, cur.start, cur.end, type);
+      }
+      cur = null;
+    }
+    function spokenType(run) {
+      var n = run.digits.length;
+      var before = text.slice(Math.max(0, run.start - 70), run.start).toLowerCase();
+      if (n === 9 && /ssn|social/.test(before) && ssnOk(run.digits)) return "US_SSN";
+      if (n === 10 || (n === 11 && run.digits.charAt(0) === "1")) return "PHONE_NUMBER";
+      if (n === 7 && /call|phone|text|reach|dial|mobile|number/.test(before)) return "PHONE_NUMBER";
+      if (n >= 13 && n <= 19 && luhnOk(run.digits)) return "CREDIT_CARD";
+      if (n >= 7) return "ACCOUNT_NUMBER";
+      if (run.multiplied && n >= 3) return "ACCOUNT_NUMBER";
+      return "";
+    }
+    for (var i = 0; i < toks.length; i++) {
+      var start = toks[i][0];
+      var end = toks[i][1];
+      var token = toks[i][2];
+      var low = token.toLowerCase();
+      if (mult[low]) {
+        pending = mult[low];
+        if (!cur) cur = { start: start, end: end, digits: "", spoken: 0, singles: 0, multiplied: true };
+        else { cur.multiplied = true; cur.end = end; }
+        continue;
+      }
+      var wordDigit = !!words[low] && !(low === "o" && !cur);
+      if (wordDigit || /^\d+$/.test(token)) {
+        var digit = wordDigit ? words[low] : token;
+        if (!cur) cur = { start: start, end: end, digits: "", spoken: 0, singles: 0, multiplied: pending > 1 };
+        if (digit.length === 1) cur.digits += new Array(pending + 1).join(digit);
+        else cur.digits += digit;
+        cur.end = end;
+        if (wordDigit) cur.spoken += 1;
+        else if (token.length === 1) cur.singles += 1;
+        if (pending > 1) cur.multiplied = true;
+        pending = 1;
+        continue;
+      }
+      if (cur && low === "hundred" && cur.digits && cur.spoken && cur.digits.length <= 2) {
+        cur.digits += "00";
+        cur.end = end;
+        continue;
+      }
+      if (cur && sep[low]) continue;
+      pending = 1;
+      close();
+    }
+    close();
+    var mail = /\b([a-z0-9][a-z0-9._%+-]{1,40})\s+at\s+([a-z0-9][a-z0-9-]{1,40})\s+dot\s+([a-z]{2,12})\b/gi;
+    var skip = { the: 1, this: 1, that: 1, office: 1, home: 1, work: 1, school: 1, meet: 1, look: 1 };
+    while ((match = mail.exec(text))) {
+      if (skip[match[1].toLowerCase()] || skip[match[2].toLowerCase()]) continue;
+      pushMatch(spans, match.index, match.index + match[0].length, "EMAIL_ADDRESS");
+    }
+    var street = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:[a-z]+\s+){0,3}(?:street|avenue|road|drive|lane|terrace|boulevard)\b/gi;
+    while ((match = street.exec(text))) {
+      if (/\bway\s+(?:street|avenue)\b/i.test(match[0])) continue;
+      pushMatch(spans, match.index, match.index + match[0].length, "US_ADDRESS");
+    }
+  }
+
   function fallbackSpans(text, words) {
     text = text || "";
     var spans = [];
     collectRegex(text, /\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/g, "EMAIL_ADDRESS", spans, false);
     ssnSpans(text, spans);
     phoneSpans(text, spans);
+    spokenSpans(text, spans);
     expirySpans(text, spans);
     idSpans(text, spans);
     cardSpans(text, spans);
@@ -2349,7 +2463,7 @@ not touch the DOM, so the node tests can run them.
     ".tab:hover, .tab:focus { width: 28px; }",
     ".card {",
     "  position: fixed; top: 64px; right: 16px; z-index: 2147483646;",
-    "  width: min(320px, calc(100vw - 24px)); max-height: 420px; overflow: auto;",
+    "  width: min(360px, calc(100vw - 24px)); max-height: 460px; overflow: auto;",
     "  padding: 14px 14px 12px; border-radius: 18px; pointer-events: auto;",
     "  background: color-mix(in srgb, #ffffff 86%, transparent);",
     "  color: #1c2b3a; border: 1px solid rgba(213,223,235,.9);",
@@ -2359,7 +2473,7 @@ not touch the DOM, so the node tests can run them.
     ".card h2 { margin: 0; font-size: 16px; letter-spacing: -0.02em; color: #122033; }",
     ".sub { margin: 4px 0 10px; color: #3e5166; font-size: 13px; }",
     ".row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; font-size: 14px; }",
-    ".cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }",
+    ".cols { display: grid; grid-template-columns: 1fr; gap: 8px; }",
     ".col { background: rgba(243,246,250,.85); border-radius: 12px; padding: 8px; min-width: 0; }",
     ".col h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #3e5166; }",
     ".out { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.4 ui-monospace, Consolas, monospace; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }",
@@ -3309,7 +3423,7 @@ not touch the DOM, so the node tests can run them.
         btn._rvShown = false;
         btn.textContent = hit.chip;
         var colors = chipColor(hit.token);
-        btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";";
+        btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";transition:transform .2s ease, filter .2s ease;";
         btn.addEventListener("click", function (ev) {
           ev.preventDefault();
           ev.stopPropagation();
@@ -3581,6 +3695,7 @@ not touch the DOM, so the node tests can run them.
       var momentLabel = document.querySelector("#moment span");
       if (momentLabel) momentLabel.textContent = "Verified in " + (res.ms == null ? "" : res.ms + " ms. ") + "Your data stayed here.";
       animateMorph(original, items);
+      document.dispatchEvent(new CustomEvent("roboveil-portrait"));
       var decision = RoboVeilComposer.decideComposerSend({
         enabled: true,
         ok: true,

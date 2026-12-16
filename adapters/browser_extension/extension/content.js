@@ -323,7 +323,7 @@
         btn._rvShown = false;
         btn.textContent = hit.chip;
         var colors = chipColor(hit.token);
-        btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";";
+        btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";transition:transform .2s ease, filter .2s ease;";
         btn.addEventListener("click", function (ev) {
           ev.preventDefault();
           ev.stopPropagation();
@@ -595,6 +595,7 @@
       var momentLabel = document.querySelector("#moment span");
       if (momentLabel) momentLabel.textContent = "Verified in " + (res.ms == null ? "" : res.ms + " ms. ") + "Your data stayed here.";
       animateMorph(original, items);
+      document.dispatchEvent(new CustomEvent("roboveil-portrait"));
       var decision = RoboVeilComposer.decideComposerSend({
         enabled: true,
         ok: true,
