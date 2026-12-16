@@ -26,6 +26,9 @@ var ready = (async function () {
     workTerms.project = String(local.workTerms.project || "");
   }
   if (local.positions && typeof local.positions === "object") positions = local.positions;
+  if (local.panelBox && typeof local.panelBox === "object") {
+    panelBox = RoboVeilComposer.clampPanel(local.panelBox, { width: 1280, height: 800 });
+  }
   style = local.style === "standin" ? "standin" : "smart";
   if (local.style === "placeholder") hintLevel = "off";
   else hintLevel = local.hintLevel === "off" || local.hintLevel === "rich" ? local.hintLevel : "light";
@@ -78,6 +81,7 @@ var useCore = false;
 var customWords = [];
 var workTerms = { company: "", client: "", project: "" };
 var positions = {};
+var panelBox = { w: 360, h: 460, font: 14 };
 var style = "smart";
 var hintLevel = "light";
 var copyReal = true;
@@ -96,6 +100,7 @@ function localState() {
     customWords: customWords,
     workTerms: workTerms,
     positions: positions,
+    panelBox: panelBox,
     style: style,
     hintLevel: hintLevel,
     copyReal: copyReal,
@@ -407,6 +412,7 @@ function publicStatus(receipt, chatKey) {
     customWords: customWords,
     workTerms: workTerms,
     positions: positions,
+    panelBox: panelBox,
     receipt: receipt || null
   };
 }
@@ -554,6 +560,13 @@ if (root && root.runtime && root.runtime.onMessage) {
     if (message.type === "setPassphrase") {
       setPassphrase(message.enable === true, String(message.passphrase || "")).then(function (ok) {
         sendResponse({ ok: ok, passphraseLock: passphraseLock, locked: locked });
+      });
+      return true;
+    }
+    if (message.type === "setPanel") {
+      panelBox = RoboVeilComposer.clampPanel(message.panel || {}, { width: 1280, height: 800 });
+      RoboVeilApi.storageSet("local", localState()).then(function () {
+        sendResponse({ ok: true, panelBox: panelBox });
       });
       return true;
     }

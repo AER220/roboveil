@@ -411,6 +411,22 @@ not touch the DOM, so the node tests can run them.
     };
   }
 
+  function clampPanel(box, view) {
+    box = box || {};
+    var width = view && view.width ? view.width : 1280;
+    var height = view && view.height ? view.height : 800;
+    var maxW = Math.max(280, Math.min(720, width - 16));
+    var maxH = Math.max(240, Math.min(860, height - 24));
+    var w = typeof box.w === "number" ? box.w : 360;
+    var h = typeof box.h === "number" ? box.h : 460;
+    var font = typeof box.font === "number" ? box.font : 14;
+    return {
+      w: Math.round(Math.max(280, Math.min(maxW, w))),
+      h: Math.round(Math.max(240, Math.min(maxH, h))),
+      font: Math.round(Math.max(12, Math.min(20, font)))
+    };
+  }
+
   function bridgeEventFromSend(record, host, mode) {
     var counts = {};
     ((record && record.items) || []).forEach(function (item) {
@@ -436,6 +452,7 @@ not touch the DOM, so the node tests can run them.
     shieldPosition: shieldPosition,
     tagsSettled: tagsSettled,
     clampPlace: clampPlace,
+    clampPanel: clampPanel,
     collapseKept: collapseKept,
     scrubBody: scrubBody,
     decideComposerSend: decideComposerSend,

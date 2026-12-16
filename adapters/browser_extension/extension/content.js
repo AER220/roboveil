@@ -794,6 +794,9 @@
       onPlace: function (spot) {
         RoboVeilApi.sendMessage({ type: "setPlace", host: location.host, place: spot });
       },
+      onPanel: function (panel) {
+        RoboVeilApi.sendMessage({ type: "setPanel", panel: panel });
+      },
       onLayout: function () {
         scheduleShields(shieldOn);
       }
