@@ -257,6 +257,18 @@
   .hint { color: var(--muted); margin-bottom: 16px; }
   .start .btn { margin-top: 4px; }
 
+  .launch-video { max-width: 860px; margin: 8px 0 28px; }
+  .launch-video video {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    background: var(--navy);
+    border-radius: 16px;
+    box-shadow: 0 12px 32px rgba(12, 20, 36, 0.14);
+  }
+  .launch-video figcaption { margin-top: 10px; color: var(--muted); font-size: 0.92rem; }
+
   footer {
     padding: 28px 0 36px;
     border-top: 1px solid var(--line);
@@ -292,7 +304,7 @@
       <p class="badge">Open Source · Apache 2.0</p>
       <h1>RoboVeil</h1>
       <p class="tagline">Local privacy gateway that scrubs faces, sensitive on-camera text, and spoken personal info on-device before anything reaches a cloud AI model.</p>
-      <p class="byline">Built by <a href="https://github.com/AER220">Edouard Agbor</a></p>
+      <p class="byline">Built by <a href="https://github.com/AER220">Edouard Agbor</a> · <a href="https://aer220.github.io/">More projects</a>.</p>
       <div class="actions">
         <a class="btn primary" href="#download">Download the browser extension</a>
         <a class="btn ghost" href="#demo">Watch Demo</a>
@@ -306,6 +318,13 @@
       <div class="wrap">
         <p class="kicker">Browser extension</p>
         <h2>Download the browser extension</h2>
+        <figure class="launch-video">
+          <video controls preload="metadata" playsinline poster="assets/video/roboveil-story-poster.jpg" width="1920" height="1080">
+            <source src="assets/video/roboveil-story.mp4" type="video/mp4">
+            <track kind="captions" src="assets/video/roboveil-story.vtt" srclang="en" label="English">
+          </video>
+          <figcaption>RoboVeil in under two minutes: why it exists, how to install it, and a live email reply where the AI only sees tags.</figcaption>
+        </figure>
         <p class="lede">Use it on ChatGPT, Gemini, Claude, and the AI prompt boxes in Gmail and Outlook on the web. It works on its own. No Python and no terminal. RoboVeil helps meet privacy and IRB requirements. It does not make a site or a study compliant. Gmail and Outlook already store the mailbox on their servers. RoboVeil redacts what you type into the AI prompt. It does not remove mail that is already there.</p>
         <div class="actions">
           <a class="btn solid" href="https://github.com/AER220/roboveil/releases/latest/download/roboveil-chromium.zip">Download for Chrome, Edge, Brave, Comet</a>
@@ -450,7 +469,7 @@ python -m adapters.pc_demo --port 8001</code></pre>
 
   <footer>
     <div class="wrap">
-      <p>Built by <a href="https://github.com/AER220">Edouard Agbor</a>.</p>
+      <p>Built by <a href="https://github.com/AER220">Edouard Agbor</a> · <a href="https://aer220.github.io/">More projects</a>.</p>
       <p>RoboVeil is free software under the <a href="https://github.com/AER220/roboveil/blob/main/LICENSE">Apache License 2.0</a>.</p>
       <p>It is a technical safeguard that helps teams meet privacy and IRB requirements. It is not automatic legal or IRB compliance.</p>
     </div>
