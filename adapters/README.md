@@ -37,19 +37,32 @@ Endpoints:
 
 Privacy notes: the server binds to 127.0.0.1 by default. Raw frames, raw audio, and raw transcripts stay in RAM. Preview frames are logged as counts only (`frame_batch` entries every few seconds), and the session log, inspector records, mock-cloud inbox (redacted text only), and receipts go to `outputs/pc_demo/<session id>/`. The PC demo blurs faces only; text on paper or screens is not blurred yet.
 
-## Adapter #1: Reachy Mini and a local LLM dashboard
+## Adapter #1: Reachy Mini
 
-Reachy Mini Wireless units, supported from a robot host laptop, plus any local dashboard for LLM connections. That combination is Adapter #1.
+`adapters/reachy_mini/` connects a Reachy Mini daemon to Layer 1. The MuJoCo simulator is the path to run today. A real Reachy Mini uses the same command once its daemon is up. A ROS 2 adapter is planned next.
 
-Layer 2 code today:
+```bash
+python -m adapters.reachy_mini --mock          # no daemon: synthetic frame and a scripted transcript
+python -m adapters.reachy_mini --move-head     # daemon already running (sim or robot)
+```
 
-- `scripts/sim_smoke.py`: connects to `reachy-mini-daemon`, moves the head, and tries to grab a frame and audio. This script may import `reachy_mini`.
-- `scripts/side_by_side.py --sim`: same SDK, then hands frames to Layer 1 `PrivateMedia`.
-- Pattern A (recommended first dashboard hook): a reversible local sidecar between the local dashboard and the LLM API. Design only, in `governance/DASHBOARD_INTEGRATION_PLAN.md`. Pattern B (Python import) and Pattern C (one-unit sandbox) are the backups.
+Files:
 
-The Reachy Mini daemon also listens on port 8000. Run the PC demo with `--port 8001` if both are running.
+- `capture.py`: SDK capture (`ReachyMini`, `mini.media.get_frame`, `start_recording`, `get_audio_sample`, `stop_recording`, samplerate and channel getters) and `MockReachyCapture` for CI. No redaction in this file.
+- `session.py`: calls Layer 1 (`PrivateMedia` face blur, `OCRRedactor` plus `redact_text_region` when OCR is available, `SpeechVeil`, `ChainLog`, `CloudAdapter`, `PayloadInspector`, `build_receipt`).
 
-Do not move redaction, logging, or proxy logic into these scripts. Call `roboveil` instead.
+Camera frames are face-blurred, and on-camera text the PII engine flags is covered, before a frame is treated as privacy-safe. Microphone samples stay on the machine. A local transcript (or a scripted or typed line) is redacted, and only the cleaned text can leave. The session folder `outputs/reachy_mini/<session id>/` holds the hash-chained log, the inspector record, the mock-cloud inbox (redacted text only), the receipt, and a local raw-vs-privacy-safe still.
+
+The Reachy Mini daemon listens on port 8000. This adapter does not bind that port. Run the PC demo with `--port 8001` if both are up.
+
+Older SDK checks, still useful:
+
+- `scripts/sim_smoke.py`: connects, moves the head, tries one frame and a short audio capture.
+- `scripts/side_by_side.py --sim`: one frame, then Layer 1 `PrivateMedia`.
+
+A local dashboard sidecar is design-only, in `governance/DASHBOARD_INTEGRATION_PLAN.md`.
+
+Do not move redaction, logging, or proxy logic into the adapter. Call `roboveil` instead. RoboVeil helps meet privacy and IRB requirements.
 
 ## Browser extension
 
@@ -69,4 +82,4 @@ Each new target should be a small module or script that:
 2. Calls Layer 1 (`PrivateMedia`, `SpeechVeil` / `PIIEngine`, `ChainLog`, `CloudAdapter`, `PayloadInspector`, `build_receipt`).
 3. Does not fork or rewrite `roboveil/`.
 
-Intended later targets, not built yet: a Jetson or Raspberry Pi camera, other robot platforms, and iOS or Android apps.
+Intended later targets, not built yet: a ROS 2 adapter (planned next), a Jetson or Raspberry Pi camera, other robot platforms, and iOS or Android apps.
