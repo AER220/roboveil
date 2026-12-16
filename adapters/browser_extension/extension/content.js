@@ -260,6 +260,49 @@
   }
 
   var missing = [];
+  var shownChips = Object.create(null);
+
+  function chipId(hit) {
+    return hit.token || hit.chip || "";
+  }
+
+  function chipReal(hit) {
+    var value = String(hit.real || "");
+    if (!value || value.charAt(0) !== "[") return value;
+    var id = chipId(hit);
+    var keys = Object.keys(lastMap || {});
+    for (var i = 0; i < keys.length; i++) {
+      var other = String(lastMap[keys[i]] || "");
+      if (!other || other.charAt(0) === "[") continue;
+      if (keys[i] === id || (id && keys[i].indexOf(id) === 0)) return other;
+    }
+    return value;
+  }
+
+  function makeChip(hit) {
+    var btn = document.createElement("button");
+    var id = chipId(hit);
+    btn.type = "button";
+    btn.className = "rv-chip";
+    btn._rvId = id;
+    btn._rvToken = hit.chip;
+    btn._rvValue = chipReal(hit);
+    btn._rvShown = !!(id && shownChips[id]);
+    btn.textContent = btn._rvShown ? btn._rvValue : btn._rvToken;
+    var colors = chipColor(hit.token || hit.chip);
+    btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";transition:transform .2s ease, filter .2s ease;";
+    btn.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      btn._rvShown = !btn._rvShown;
+      if (btn._rvId) {
+        if (btn._rvShown) shownChips[btn._rvId] = 1;
+        else delete shownChips[btn._rvId];
+      }
+      btn.textContent = btn._rvShown ? btn._rvValue : btn._rvToken;
+    });
+    return btn;
+  }
 
   function collectHits(text) {
     var found = [];
@@ -322,24 +365,9 @@
     known.forEach(function (hit) {
       if (hit.start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, hit.start)));
       if (swap) {
-        frag.appendChild(document.createTextNode(hit.real));
+        frag.appendChild(document.createTextNode(chipReal(hit)));
       } else {
-        var btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "rv-chip";
-        btn._rvToken = hit.chip;
-        btn._rvValue = hit.real;
-        btn._rvShown = false;
-        btn.textContent = hit.chip;
-        var colors = chipColor(hit.token);
-        btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";transition:transform .2s ease, filter .2s ease;";
-        btn.addEventListener("click", function (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          btn._rvShown = !btn._rvShown;
-          btn.textContent = btn._rvShown ? btn._rvValue : btn._rvToken;
-        });
-        frag.appendChild(btn);
+        frag.appendChild(makeChip(hit));
       }
       cursor = hit.end;
     });
@@ -348,7 +376,7 @@
   }
 
   function maskEcho() {
-    if (!document.body) return;
+    if (!document.body || swap) return;
     var source = prepared && prepared.source;
     if (!prepared || !source || source === prepared.redacted) {
       source = "";
@@ -360,7 +388,7 @@
       if (!want || RoboVeilComposer.norm(el.innerText || "") !== want) return;
       best = el;
     });
-    if (best) best.textContent = prepared.redacted;
+    if (best && !(best.querySelector && best.querySelector("button.rv-chip"))) best.textContent = prepared.redacted;
     masked.forEach(function (item) {
       var value = item.value || "";
       var tag = item.tag || "";
@@ -371,7 +399,7 @@
       while ((node = walker.nextNode())) {
         if (!node.nodeValue || node.nodeValue.indexOf(value) < 0) continue;
         var el = node.parentElement;
-        if (!el || !el.closest || el.closest("textarea, input, #prompt-textarea, #roboveil-root, [data-roboveil-keep], [contenteditable='true']")) continue;
+        if (!el || !el.closest || el.closest("textarea, input, #prompt-textarea, #mobile-composer-prompt, #prompt, #roboveil-root, button.rv-chip, [data-roboveil-keep], [contenteditable='true']")) continue;
         found.push(node);
       }
       found.forEach(function (node) {
@@ -387,24 +415,9 @@
       if (hit.start < cursor) return;
       if (hit.start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, hit.start)));
       if (swap) {
-        frag.appendChild(document.createTextNode(hit.real));
+        frag.appendChild(document.createTextNode(chipReal(hit)));
       } else {
-        var btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "rv-chip";
-        btn._rvToken = hit.chip;
-        btn._rvValue = hit.real;
-        btn._rvShown = false;
-        btn.textContent = hit.chip;
-        var colors = chipColor(hit.token);
-        btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";transition:transform .2s ease, filter .2s ease;";
-        btn.addEventListener("click", function (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          btn._rvShown = !btn._rvShown;
-          btn.textContent = btn._rvShown ? btn._rvValue : btn._rvToken;
-        });
-        frag.appendChild(btn);
+        frag.appendChild(makeChip(hit));
       }
       cursor = hit.end;
     });
@@ -423,19 +436,23 @@
     var targets = [];
     leaves.forEach(function (el) {
       if (!el || el.closest("[data-roboveil-keep], #prompt, #prompt-textarea, #mobile-composer-prompt, #roboveil-root, button.rv-chip, .rv-overlay")) return;
-      if (!swap && el.querySelector && el.querySelector("button.rv-chip")) return;
-      var text = el.textContent || "";
+      if (!swap && el.querySelector && el.querySelector("button.rv-chip")) {
+        var pendingText = RoboVeilRedact.maskValues(el.textContent || "", lastMap);
+        var pendingTags = wholeTags(pendingText);
+        if (el.querySelectorAll("button.rv-chip").length >= pendingTags.length) return;
+      }
+      var text = swap ? (el.textContent || "") : RoboVeilRedact.maskValues(el.textContent || "", lastMap);
       var tags = wholeTags(text);
       if (!tags.length) return;
       var kids = el.querySelectorAll ? el.querySelectorAll("p, li, span, div, strong, em, td") : [];
       for (var i = 0; i < kids.length; i++) {
-        var childText = kids[i].textContent || "";
+        var childText = swap ? (kids[i].textContent || "") : RoboVeilRedact.maskValues(kids[i].textContent || "", lastMap);
         if (tags.some(function (tag) { return childText.indexOf(tag) >= 0; })) return;
       }
       targets.push(el);
     });
     targets.forEach(function (el) {
-      var text = el.textContent || "";
+      var text = swap ? (el.textContent || "") : RoboVeilRedact.maskValues(el.textContent || "", lastMap);
       var hits = collectHits(text);
       if (!hits.length) return;
       fillElement(el, text, hits);
@@ -524,16 +541,20 @@
     if (!lastMap) return;
     missing = [];
     var roots = messageRoots();
-    var blob = roots.map(function (node) { return node.innerText || ""; }).join("\n");
-    var hits = RoboVeilRedact.placeholderHits(blob);
-    if (hits.length) {
-      var swapped = 0;
-      hits.forEach(function (hit) {
-        if (RoboVeilRedact.lookupToken(lastMap, hit.label, hit.num)) swapped += 1;
-      });
-      lastStat = { found: hits.length, swapped: swapped, missing: hits.length - swapped };
-    }
+    var plain = roots.map(function (node) { return node.innerText || ""; }).join("\n");
+    var counted = RoboVeilRedact.maskValues(plain, lastMap);
+    var hits = RoboVeilRedact.placeholderHits(counted);
+    var seen = {};
+    var found = 0;
+    var swapped = 0;
+    hits.forEach(function (hit) {
+      if (seen[hit.token]) return;
+      seen[hit.token] = 1;
+      found += 1;
+      if (RoboVeilRedact.lookupToken(lastMap, hit.label, hit.num)) swapped += 1;
+    });
     roots.forEach(decorateRoot);
+    lastStat = { found: Math.max(found, swapped + missing.length), swapped: swapped, missing: missing.length };
     attachCopyButtons();
     if (widget && widget.setSwapStat) widget.setSwapStat(lastStat);
     if (widget && widget.setMissing) widget.setMissing(missing);
@@ -557,6 +578,10 @@
     document.querySelectorAll("button.rv-chip").forEach(function (btn) {
       var next = show == null ? !btn._rvShown : Boolean(show);
       btn._rvShown = next;
+      if (btn._rvId) {
+        if (next) shownChips[btn._rvId] = 1;
+        else delete shownChips[btn._rvId];
+      }
       btn.textContent = next ? btn._rvValue : btn._rvToken;
     });
   }
@@ -845,6 +870,7 @@
       },
       onSwap: function (value) {
         swap = value;
+        if (value) shownChips = Object.create(null);
         RoboVeilApi.sendMessage({ type: "setSwap", swap: value }).then(function () {
           if (DEMO && lastOriginal) showDemo(lastOriginal);
           else redrawScreen();

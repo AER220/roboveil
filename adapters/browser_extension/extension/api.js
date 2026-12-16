@@ -15,22 +15,25 @@
   function storageGet(name, defaults) {
     return new Promise(function (resolve) {
       var area = storageArea(name);
-      var base = defaults || {};
+      var base = defaults && typeof defaults === "object" ? defaults : {};
       if (!area) {
-        resolve(base);
+        resolve(Object.assign({}, base));
         return;
       }
       var settled = false;
       function finish(value) {
         if (settled) return;
         settled = true;
-        resolve(value || base);
+        var stored = value && typeof value === "object" ? value : {};
+        resolve(Object.assign({}, base, stored));
       }
       try {
-        var pending = area.get(base, finish);
-        if (pending && typeof pending.then === "function") pending.then(finish, function () { finish(base); });
+        // null reads every key. Passing the defaults object would ask Chrome
+        // for only those keys, and the identity book would come back empty.
+        var pending = area.get(null, finish);
+        if (pending && typeof pending.then === "function") pending.then(finish, function () { finish(Object.assign({}, base)); });
       } catch (err) {
-        finish(base);
+        finish(Object.assign({}, base));
       }
     });
   }

@@ -16,6 +16,7 @@ var nerBackend = "";
 var ready = (async function () {
   try {
   var local = await RoboVeilApi.storageGet("local", { enabled: true, swap: true, useCore: false });
+  var saved = await RoboVeilApi.storageGet("session", null);
   enabled = local.enabled !== false;
   swap = local.swap !== false;
   useCore = local.useCore === true;
@@ -35,26 +36,42 @@ var ready = (async function () {
   copyReal = local.copyReal !== false;
   passphraseLock = local.passphraseLock === true;
   bookWrap = local.bookWrap || null;
-  bookCipher = local.bookCipher || null;
-  var saved = await RoboVeilApi.storageGet("session", {});
+  var cipher = local.bookCipher && local.bookCipher.iv && local.bookCipher.data ? local.bookCipher : null;
+  bookCipher = cipher;
   if (passphraseLock) {
     bookKey = saved.unlockedKey || "";
     locked = !bookKey;
   } else {
-    bookKey = local.bookKey || await RoboVeilBook.createKey();
+    bookKey = local.bookKey || "";
     locked = false;
   }
-  if (!locked && bookCipher) {
-    try { book = await RoboVeilBook.decrypt(bookCipher, bookKey); }
-    catch (err) { book = RoboVeilBook.emptyBook(); }
-  } else book = RoboVeilBook.emptyBook();
-  if (!locked && RoboVeilBook.migrate(book, saved)) await saveBook();
-  applyBookToMemory();
-  if (typeof saved.sessionCount === "number") sessionCount = saved.sessionCount;
-  if (Array.isArray(saved.sends)) sends = saved.sends.slice(-12).map(rehydrateSend);
-  } catch (err) {
+  if (cipher && !passphraseLock && !bookKey) {
+    bookBroken = true;
     locked = true;
     book = RoboVeilBook.emptyBook();
+  } else if (!locked && cipher) {
+    try { book = await RoboVeilBook.decrypt(cipher, bookKey); }
+    catch (err) {
+      bookBroken = true;
+      book = RoboVeilBook.emptyBook();
+    }
+  } else {
+    book = RoboVeilBook.emptyBook();
+    if (!passphraseLock && !bookKey) bookKey = await RoboVeilBook.createKey();
+  }
+  applyBookToMemory();
+  if (typeof local.sessionCount === "number") sessionCount = local.sessionCount;
+  if (typeof saved.sessionCount === "number") sessionCount = Math.max(sessionCount, saved.sessionCount);
+  var storedRows = Object.keys((book && book.byReal) || {}).length;
+  if (storedRows > sessionCount) sessionCount = storedRows;
+  if (Array.isArray(saved.sends) && saved.sends.length) sends = saved.sends.slice(-12).map(rehydrateSend);
+  bookReady = true;
+  if (!locked && !bookBroken && RoboVeilBook.migrate(book, saved)) await saveBook();
+  } catch (err) {
+    bookBroken = true;
+    locked = true;
+    book = RoboVeilBook.emptyBook();
+    bookReady = true;
     try { console.error("[RoboVeil] identity book did not open", err && err.message ? err.message : err); } catch (e) {}
   }
 })();
@@ -91,9 +108,12 @@ var bookKey = "";
 var bookWrap = null;
 var bookCipher = null;
 var book = RoboVeilBook.emptyBook();
+var bookReady = false;
+var bookBroken = false;
+var allowShrink = false;
 
 function localState() {
-  return {
+  var state = {
     enabled: enabled,
     swap: swap,
     useCore: useCore,
@@ -105,10 +125,54 @@ function localState() {
     hintLevel: hintLevel,
     copyReal: copyReal,
     passphraseLock: passphraseLock,
-    bookKey: passphraseLock ? "" : (bookKey || ""),
-    bookWrap: passphraseLock ? bookWrap : null,
-    bookCipher: bookCipher
+    sessionCount: sessionCount
   };
+  if (bookReady && !bookBroken) {
+    state.bookKey = passphraseLock ? "" : (bookKey || "");
+    state.bookWrap = passphraseLock ? bookWrap : null;
+    state.bookCipher = bookCipher;
+  }
+  return state;
+}
+
+async function protectBook() {
+  if (!bookReady || bookBroken) return;
+  if (bookCipher && bookCipher.data && Object.keys((book && book.byReal) || {}).length && !allowShrink) return;
+  var current = await RoboVeilApi.storageGet("local", null);
+  var stored = current.bookCipher && current.bookCipher.data ? current.bookCipher : null;
+  if (!stored) return;
+  var key = current.bookKey || "";
+  if (!key) {
+    bookCipher = stored;
+    bookBroken = true;
+    return;
+  }
+  try {
+    var existing = await RoboVeilBook.decrypt(stored, key);
+    var storedRows = Object.keys(existing.byReal || {}).length;
+    var haveRows = Object.keys((book && book.byReal) || {}).length;
+    if (!allowShrink && storedRows > haveRows) {
+      book = existing;
+      bookKey = key;
+      bookCipher = stored;
+      applyBookToMemory();
+      if (storedRows > sessionCount) sessionCount = storedRows;
+    }
+  } catch (err) {
+    if (!bookCipher || !bookCipher.data) {
+      bookCipher = stored;
+      bookBroken = true;
+    }
+  }
+}
+
+function writeLocal() {
+  return ready.then(function () {
+    return protectBook().then(function () {
+      if (bookBroken) return;
+      return RoboVeilApi.storageSet("local", localState());
+    });
+  });
 }
 
 function applyBookToMemory() {
@@ -135,8 +199,11 @@ function rehydrateSend(send) {
 }
 
 async function saveBook() {
-  if (locked || !bookKey || !book) return;
+  if (!bookReady || bookBroken || locked || !bookKey || !book) return;
+  await protectBook();
+  if (bookBroken || locked || !bookKey || !book) return;
   bookCipher = await RoboVeilBook.encrypt(book, bookKey);
+  allowShrink = false;
   await RoboVeilApi.storageSet("local", localState());
   if (passphraseLock) {
     await RoboVeilApi.storageSet("session", { unlockedKey: bookKey, sessionCount: sessionCount, sends: sends.slice(0, 5) });
@@ -404,7 +471,8 @@ function publicStatus(receipt, chatKey) {
     locked: locked,
     passphraseLock: passphraseLock,
     nerBackend: nerBackend,
-    sessionCount: sessionCount,
+    sessionCount: Math.max(sessionCount, Object.keys((book && book.byReal) || {}).length),
+    bookBroken: bookBroken === true,
     sends: sends,
     hidden: hiddenList(),
     book: RoboVeilBook.rows(book || { byReal: {} }),
@@ -484,7 +552,7 @@ if (root && root.runtime && root.runtime.onMessage) {
     }
     if (message.type === "setEnabled") {
       enabled = message.enabled !== false;
-      RoboVeilApi.storageSet("local", localState()).then(function () {
+      writeLocal().then(function () {
         paintBadge();
         sendResponse({ ok: true, enabled: enabled, swap: swap });
       });
@@ -492,28 +560,28 @@ if (root && root.runtime && root.runtime.onMessage) {
     }
     if (message.type === "setSwap") {
       swap = message.swap !== false;
-      RoboVeilApi.storageSet("local", localState()).then(function () {
+      writeLocal().then(function () {
         sendResponse({ ok: true, enabled: enabled, swap: swap });
       });
       return true;
     }
     if (message.type === "setCopy") {
       copyReal = message.copyReal !== false;
-      RoboVeilApi.storageSet("local", localState()).then(function () {
+      writeLocal().then(function () {
         sendResponse({ ok: true, copyReal: copyReal });
       });
       return true;
     }
     if (message.type === "setStyle") {
       style = message.style === "standin" ? "standin" : "smart";
-      RoboVeilApi.storageSet("local", localState()).then(function () {
+      writeLocal().then(function () {
         sendResponse({ ok: true, style: style, hintLevel: hintLevel });
       });
       return true;
     }
     if (message.type === "setHintLevel") {
       hintLevel = message.hintLevel === "off" || message.hintLevel === "rich" ? message.hintLevel : "light";
-      RoboVeilApi.storageSet("local", localState()).then(function () {
+      writeLocal().then(function () {
         sendResponse({ ok: true, hintLevel: hintLevel });
       });
       return true;
@@ -528,6 +596,7 @@ if (root && root.runtime && root.runtime.onMessage) {
     }
     if (message.type === "forgetBook") {
       if (!locked && book && RoboVeilBook.forget(book, String(message.id || ""))) {
+        allowShrink = true;
         applyBookToMemory();
         persist().then(function () { sendResponse({ ok: true, book: RoboVeilBook.rows(book) }); });
       } else sendResponse({ ok: false });
@@ -565,7 +634,7 @@ if (root && root.runtime && root.runtime.onMessage) {
     }
     if (message.type === "setPanel") {
       panelBox = RoboVeilComposer.clampPanel(message.panel || {}, { width: 1280, height: 800 });
-      RoboVeilApi.storageSet("local", localState()).then(function () {
+      writeLocal().then(function () {
         sendResponse({ ok: true, panelBox: panelBox });
       });
       return true;
@@ -580,7 +649,7 @@ if (root && root.runtime && root.runtime.onMessage) {
           docked: spot.docked === true
         };
       }
-      RoboVeilApi.storageSet("local", localState()).then(function () {
+      writeLocal().then(function () {
         sendResponse({ ok: true });
       });
       return true;
@@ -594,7 +663,7 @@ if (root && root.runtime && root.runtime.onMessage) {
           project: String(message.workTerms.project || "")
         };
       }
-      RoboVeilApi.storageSet("local", localState()).then(function () {
+      writeLocal().then(function () {
         sendResponse({ ok: true, customWords: customWords, workTerms: workTerms });
       });
       return true;

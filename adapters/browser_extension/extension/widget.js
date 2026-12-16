@@ -437,7 +437,7 @@
     shadow.appendChild(card);
     (parent || document.documentElement).appendChild(host);
 
-    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "smart", hintLevel: "light", copyReal: true, listScope: "chat", menuId: "", help: false, confirmSend: false, count: 0, sends: [], hidden: [], book: [], revealed: {} };
+    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "smart", hintLevel: "light", copyReal: true, listScope: "chat", menuId: "", help: false, confirmSend: false, count: 0, sends: [], hidden: [], book: [], revealed: {}, bookBroken: false };
     var place = { x: null, y: null, docked: false };
     var box = { w: 420, h: 560, font: 14 };
     var modest = null;
@@ -522,7 +522,8 @@
       hiddenHead.appendChild(el("h3", "", "Hidden in this chat"));
       hiddenHead.appendChild(tipButton("Details found in this chat. Switch to All to see the whole identity book."));
       hiddenBox.appendChild(hiddenHead);
-      if (!state.hidden.length) hiddenBox.appendChild(el("p", "empty", "Nothing hidden yet."));
+      if (state.bookBroken) hiddenBox.appendChild(el("p", "empty", "The identity book could not be opened. Saved values were left on this computer."));
+      else if (!state.hidden.length) hiddenBox.appendChild(el("p", "empty", "Nothing hidden yet."));
       var groups = {};
       var source = state.listScope === "all" ? (state.book || []) : (state.hidden || []);
       var query = (bookSearch.value || "").toLowerCase();
@@ -864,6 +865,7 @@
       state.hidden = next.hidden || state.hidden;
       state.book = next.book || state.book;
       state.locked = next.locked === true;
+      state.bookBroken = next.bookBroken === true;
       if (next.place && !dragging) {
         var clamped = RoboVeilComposer.clampPlace(next.place, { width: window.innerWidth, height: window.innerHeight });
         place.x = clamped.x;

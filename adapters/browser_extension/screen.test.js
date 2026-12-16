@@ -41,6 +41,12 @@ test("a split tag still matches when the pieces are joined", () => {
   assert.equal(r.unmask(joined, MAP), "Jane Doe");
 });
 
+test("known values become tags when real text is still on screen", () => {
+  const map = { "[SSN_1]": "123-45-6789", "[Bank_1]": "double oh seven" };
+  assert.equal(r.maskValues("My SSN is 123-45-6789", map), "My SSN is [SSN_1]");
+  assert.equal(r.maskValues("Access code: double oh seven", map), "Access code: [Bank_1]");
+});
+
 test("a tag with no stored value is reported", () => {
   const missing = r.missingTokens("Unknown [Person_9: stranger] and [Person_1: me]", MAP);
   assert.deepEqual(missing, ["[Person_9]"]);

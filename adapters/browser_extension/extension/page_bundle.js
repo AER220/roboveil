@@ -388,6 +388,14 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
       if (!set[match[2].toLowerCase()] || NAME_STOP[match[1].toLowerCase()]) continue;
       pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
     }
+    var role = /\b(?:my\s+)?(?:manager|colleague|boss|doctor|friend|wife|husband|landlord|tenant|roommate|neighbor|partner|girlfriend|boyfriend|assistant|lawyer|accountant|pastor|coach|cousin|client|teacher|professor|mom|dad|mother|father|brother|sister|son|daughter|uncle|aunt)\s+is\s+([A-Za-z][A-Za-z'’\-]+(?:\s*,\s*|\s+)[A-Za-z][A-Za-z'’\-]+)/gi;
+    while ((match = role.exec(text))) {
+      var roleName = match[1];
+      var roleWords = roleName.split(/[\s,]+/).filter(Boolean);
+      if (!cueNameOk(roleWords)) continue;
+      var roleAt = match[0].lastIndexOf(roleName);
+      pushMatch(spans, match.index + roleAt, match.index + roleAt + roleName.length, "PERSON");
+    }
     var beside = /([A-Z][a-z'’-]{2,20})\s+([A-Z][a-z'’-]{2,30})(?=[^\n]{0,60}(?:@|\+\d))/g
     while ((match = beside.exec(text))) {
       if (!nameTokensOk([match[1], match[2]])) continue;
@@ -866,6 +874,28 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return hits;
   }
 
+  function maskValues(text, map) {
+    var next = String(text || "");
+    var pairs = [];
+    Object.keys(map || {}).forEach(function (key) {
+      if (!key || key.charAt(0) !== "[") return;
+      var value = String(map[key] || "");
+      if (value.length < 4) return;
+      pairs.push({ key: key, value: value });
+    });
+    pairs.sort(function (a, b) { return b.value.length - a.value.length; });
+    pairs.forEach(function (pair) {
+      if (next.indexOf(pair.value) < 0) return;
+      if (/[A-Za-z]/.test(pair.value) && !/\d/.test(pair.value)) {
+        var escaped = pair.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        next = next.replace(new RegExp("\\b" + escaped + "\\b", "g"), pair.key);
+      } else {
+        next = next.split(pair.value).join(pair.key);
+      }
+    });
+    return next;
+  }
+
   function missingTokens(text, map) {
     var seen = {};
     var out = [];
@@ -1107,6 +1137,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     placeholderHits: placeholderHits,
     lookupToken: lookupToken,
     missingTokens: missingTokens,
+    maskValues: maskValues,
     rewritePayload: rewritePayload
   };
 });

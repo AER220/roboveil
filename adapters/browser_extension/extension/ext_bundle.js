@@ -49,22 +49,25 @@
   function storageGet(name, defaults) {
     return new Promise(function (resolve) {
       var area = storageArea(name);
-      var base = defaults || {};
+      var base = defaults && typeof defaults === "object" ? defaults : {};
       if (!area) {
-        resolve(base);
+        resolve(Object.assign({}, base));
         return;
       }
       var settled = false;
       function finish(value) {
         if (settled) return;
         settled = true;
-        resolve(value || base);
+        var stored = value && typeof value === "object" ? value : {};
+        resolve(Object.assign({}, base, stored));
       }
       try {
-        var pending = area.get(base, finish);
-        if (pending && typeof pending.then === "function") pending.then(finish, function () { finish(base); });
+        // null reads every key. Passing the defaults object would ask Chrome
+        // for only those keys, and the identity book would come back empty.
+        var pending = area.get(null, finish);
+        if (pending && typeof pending.then === "function") pending.then(finish, function () { finish(Object.assign({}, base)); });
       } catch (err) {
-        finish(base);
+        finish(Object.assign({}, base));
       }
     });
   }
@@ -477,6 +480,14 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     while ((match = flipped.exec(text))) {
       if (!set[match[2].toLowerCase()] || NAME_STOP[match[1].toLowerCase()]) continue;
       pushMatch(spans, match.index, match.index + match[0].length, "PERSON");
+    }
+    var role = /\b(?:my\s+)?(?:manager|colleague|boss|doctor|friend|wife|husband|landlord|tenant|roommate|neighbor|partner|girlfriend|boyfriend|assistant|lawyer|accountant|pastor|coach|cousin|client|teacher|professor|mom|dad|mother|father|brother|sister|son|daughter|uncle|aunt)\s+is\s+([A-Za-z][A-Za-z'’\-]+(?:\s*,\s*|\s+)[A-Za-z][A-Za-z'’\-]+)/gi;
+    while ((match = role.exec(text))) {
+      var roleName = match[1];
+      var roleWords = roleName.split(/[\s,]+/).filter(Boolean);
+      if (!cueNameOk(roleWords)) continue;
+      var roleAt = match[0].lastIndexOf(roleName);
+      pushMatch(spans, match.index + roleAt, match.index + roleAt + roleName.length, "PERSON");
     }
     var beside = /([A-Z][a-z'’-]{2,20})\s+([A-Z][a-z'’-]{2,30})(?=[^\n]{0,60}(?:@|\+\d))/g
     while ((match = beside.exec(text))) {
@@ -956,6 +967,28 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     return hits;
   }
 
+  function maskValues(text, map) {
+    var next = String(text || "");
+    var pairs = [];
+    Object.keys(map || {}).forEach(function (key) {
+      if (!key || key.charAt(0) !== "[") return;
+      var value = String(map[key] || "");
+      if (value.length < 4) return;
+      pairs.push({ key: key, value: value });
+    });
+    pairs.sort(function (a, b) { return b.value.length - a.value.length; });
+    pairs.forEach(function (pair) {
+      if (next.indexOf(pair.value) < 0) return;
+      if (/[A-Za-z]/.test(pair.value) && !/\d/.test(pair.value)) {
+        var escaped = pair.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        next = next.replace(new RegExp("\\b" + escaped + "\\b", "g"), pair.key);
+      } else {
+        next = next.split(pair.value).join(pair.key);
+      }
+    });
+    return next;
+  }
+
   function missingTokens(text, map) {
     var seen = {};
     var out = [];
@@ -1197,6 +1230,7 @@ when the bridge is not reachable. It is not a second copy of PIIEngine.
     placeholderHits: placeholderHits,
     lookupToken: lookupToken,
     missingTokens: missingTokens,
+    maskValues: maskValues,
     rewritePayload: rewritePayload
   };
 });
@@ -2899,7 +2933,7 @@ not touch the DOM, so the node tests can run them.
     shadow.appendChild(card);
     (parent || document.documentElement).appendChild(host);
 
-    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "smart", hintLevel: "light", copyReal: true, listScope: "chat", menuId: "", help: false, confirmSend: false, count: 0, sends: [], hidden: [], book: [], revealed: {} };
+    var state = { open: false, showValues: false, enabled: true, swap: true, mode: "builtin", style: "smart", hintLevel: "light", copyReal: true, listScope: "chat", menuId: "", help: false, confirmSend: false, count: 0, sends: [], hidden: [], book: [], revealed: {}, bookBroken: false };
     var place = { x: null, y: null, docked: false };
     var box = { w: 420, h: 560, font: 14 };
     var modest = null;
@@ -2984,7 +3018,8 @@ not touch the DOM, so the node tests can run them.
       hiddenHead.appendChild(el("h3", "", "Hidden in this chat"));
       hiddenHead.appendChild(tipButton("Details found in this chat. Switch to All to see the whole identity book."));
       hiddenBox.appendChild(hiddenHead);
-      if (!state.hidden.length) hiddenBox.appendChild(el("p", "empty", "Nothing hidden yet."));
+      if (state.bookBroken) hiddenBox.appendChild(el("p", "empty", "The identity book could not be opened. Saved values were left on this computer."));
+      else if (!state.hidden.length) hiddenBox.appendChild(el("p", "empty", "Nothing hidden yet."));
       var groups = {};
       var source = state.listScope === "all" ? (state.book || []) : (state.hidden || []);
       var query = (bookSearch.value || "").toLowerCase();
@@ -3326,6 +3361,7 @@ not touch the DOM, so the node tests can run them.
       state.hidden = next.hidden || state.hidden;
       state.book = next.book || state.book;
       state.locked = next.locked === true;
+      state.bookBroken = next.bookBroken === true;
       if (next.place && !dragging) {
         var clamped = RoboVeilComposer.clampPlace(next.place, { width: window.innerWidth, height: window.innerHeight });
         place.x = clamped.x;
@@ -3641,6 +3677,49 @@ not touch the DOM, so the node tests can run them.
   }
 
   var missing = [];
+  var shownChips = Object.create(null);
+
+  function chipId(hit) {
+    return hit.token || hit.chip || "";
+  }
+
+  function chipReal(hit) {
+    var value = String(hit.real || "");
+    if (!value || value.charAt(0) !== "[") return value;
+    var id = chipId(hit);
+    var keys = Object.keys(lastMap || {});
+    for (var i = 0; i < keys.length; i++) {
+      var other = String(lastMap[keys[i]] || "");
+      if (!other || other.charAt(0) === "[") continue;
+      if (keys[i] === id || (id && keys[i].indexOf(id) === 0)) return other;
+    }
+    return value;
+  }
+
+  function makeChip(hit) {
+    var btn = document.createElement("button");
+    var id = chipId(hit);
+    btn.type = "button";
+    btn.className = "rv-chip";
+    btn._rvId = id;
+    btn._rvToken = hit.chip;
+    btn._rvValue = chipReal(hit);
+    btn._rvShown = !!(id && shownChips[id]);
+    btn.textContent = btn._rvShown ? btn._rvValue : btn._rvToken;
+    var colors = chipColor(hit.token || hit.chip);
+    btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";transition:transform .2s ease, filter .2s ease;";
+    btn.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      btn._rvShown = !btn._rvShown;
+      if (btn._rvId) {
+        if (btn._rvShown) shownChips[btn._rvId] = 1;
+        else delete shownChips[btn._rvId];
+      }
+      btn.textContent = btn._rvShown ? btn._rvValue : btn._rvToken;
+    });
+    return btn;
+  }
 
   function collectHits(text) {
     var found = [];
@@ -3703,24 +3782,9 @@ not touch the DOM, so the node tests can run them.
     known.forEach(function (hit) {
       if (hit.start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, hit.start)));
       if (swap) {
-        frag.appendChild(document.createTextNode(hit.real));
+        frag.appendChild(document.createTextNode(chipReal(hit)));
       } else {
-        var btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "rv-chip";
-        btn._rvToken = hit.chip;
-        btn._rvValue = hit.real;
-        btn._rvShown = false;
-        btn.textContent = hit.chip;
-        var colors = chipColor(hit.token);
-        btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";transition:transform .2s ease, filter .2s ease;";
-        btn.addEventListener("click", function (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          btn._rvShown = !btn._rvShown;
-          btn.textContent = btn._rvShown ? btn._rvValue : btn._rvToken;
-        });
-        frag.appendChild(btn);
+        frag.appendChild(makeChip(hit));
       }
       cursor = hit.end;
     });
@@ -3729,7 +3793,7 @@ not touch the DOM, so the node tests can run them.
   }
 
   function maskEcho() {
-    if (!document.body) return;
+    if (!document.body || swap) return;
     var source = prepared && prepared.source;
     if (!prepared || !source || source === prepared.redacted) {
       source = "";
@@ -3741,7 +3805,7 @@ not touch the DOM, so the node tests can run them.
       if (!want || RoboVeilComposer.norm(el.innerText || "") !== want) return;
       best = el;
     });
-    if (best) best.textContent = prepared.redacted;
+    if (best && !(best.querySelector && best.querySelector("button.rv-chip"))) best.textContent = prepared.redacted;
     masked.forEach(function (item) {
       var value = item.value || "";
       var tag = item.tag || "";
@@ -3752,7 +3816,7 @@ not touch the DOM, so the node tests can run them.
       while ((node = walker.nextNode())) {
         if (!node.nodeValue || node.nodeValue.indexOf(value) < 0) continue;
         var el = node.parentElement;
-        if (!el || !el.closest || el.closest("textarea, input, #prompt-textarea, #roboveil-root, [data-roboveil-keep], [contenteditable='true']")) continue;
+        if (!el || !el.closest || el.closest("textarea, input, #prompt-textarea, #mobile-composer-prompt, #prompt, #roboveil-root, button.rv-chip, [data-roboveil-keep], [contenteditable='true']")) continue;
         found.push(node);
       }
       found.forEach(function (node) {
@@ -3768,24 +3832,9 @@ not touch the DOM, so the node tests can run them.
       if (hit.start < cursor) return;
       if (hit.start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, hit.start)));
       if (swap) {
-        frag.appendChild(document.createTextNode(hit.real));
+        frag.appendChild(document.createTextNode(chipReal(hit)));
       } else {
-        var btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "rv-chip";
-        btn._rvToken = hit.chip;
-        btn._rvValue = hit.real;
-        btn._rvShown = false;
-        btn.textContent = hit.chip;
-        var colors = chipColor(hit.token);
-        btn.style.cssText = "display:inline-flex;align-items:center;margin:0 2px;padding:1px 8px;border:0;border-radius:999px;font:700 14px/1.3 Segoe UI,Helvetica,sans-serif;cursor:pointer;vertical-align:baseline;color:" + colors[0] + ";background:" + colors[1] + ";transition:transform .2s ease, filter .2s ease;";
-        btn.addEventListener("click", function (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          btn._rvShown = !btn._rvShown;
-          btn.textContent = btn._rvShown ? btn._rvValue : btn._rvToken;
-        });
-        frag.appendChild(btn);
+        frag.appendChild(makeChip(hit));
       }
       cursor = hit.end;
     });
@@ -3804,19 +3853,23 @@ not touch the DOM, so the node tests can run them.
     var targets = [];
     leaves.forEach(function (el) {
       if (!el || el.closest("[data-roboveil-keep], #prompt, #prompt-textarea, #mobile-composer-prompt, #roboveil-root, button.rv-chip, .rv-overlay")) return;
-      if (!swap && el.querySelector && el.querySelector("button.rv-chip")) return;
-      var text = el.textContent || "";
+      if (!swap && el.querySelector && el.querySelector("button.rv-chip")) {
+        var pendingText = RoboVeilRedact.maskValues(el.textContent || "", lastMap);
+        var pendingTags = wholeTags(pendingText);
+        if (el.querySelectorAll("button.rv-chip").length >= pendingTags.length) return;
+      }
+      var text = swap ? (el.textContent || "") : RoboVeilRedact.maskValues(el.textContent || "", lastMap);
       var tags = wholeTags(text);
       if (!tags.length) return;
       var kids = el.querySelectorAll ? el.querySelectorAll("p, li, span, div, strong, em, td") : [];
       for (var i = 0; i < kids.length; i++) {
-        var childText = kids[i].textContent || "";
+        var childText = swap ? (kids[i].textContent || "") : RoboVeilRedact.maskValues(kids[i].textContent || "", lastMap);
         if (tags.some(function (tag) { return childText.indexOf(tag) >= 0; })) return;
       }
       targets.push(el);
     });
     targets.forEach(function (el) {
-      var text = el.textContent || "";
+      var text = swap ? (el.textContent || "") : RoboVeilRedact.maskValues(el.textContent || "", lastMap);
       var hits = collectHits(text);
       if (!hits.length) return;
       fillElement(el, text, hits);
@@ -3905,16 +3958,20 @@ not touch the DOM, so the node tests can run them.
     if (!lastMap) return;
     missing = [];
     var roots = messageRoots();
-    var blob = roots.map(function (node) { return node.innerText || ""; }).join("\n");
-    var hits = RoboVeilRedact.placeholderHits(blob);
-    if (hits.length) {
-      var swapped = 0;
-      hits.forEach(function (hit) {
-        if (RoboVeilRedact.lookupToken(lastMap, hit.label, hit.num)) swapped += 1;
-      });
-      lastStat = { found: hits.length, swapped: swapped, missing: hits.length - swapped };
-    }
+    var plain = roots.map(function (node) { return node.innerText || ""; }).join("\n");
+    var counted = RoboVeilRedact.maskValues(plain, lastMap);
+    var hits = RoboVeilRedact.placeholderHits(counted);
+    var seen = {};
+    var found = 0;
+    var swapped = 0;
+    hits.forEach(function (hit) {
+      if (seen[hit.token]) return;
+      seen[hit.token] = 1;
+      found += 1;
+      if (RoboVeilRedact.lookupToken(lastMap, hit.label, hit.num)) swapped += 1;
+    });
     roots.forEach(decorateRoot);
+    lastStat = { found: Math.max(found, swapped + missing.length), swapped: swapped, missing: missing.length };
     attachCopyButtons();
     if (widget && widget.setSwapStat) widget.setSwapStat(lastStat);
     if (widget && widget.setMissing) widget.setMissing(missing);
@@ -3938,6 +3995,10 @@ not touch the DOM, so the node tests can run them.
     document.querySelectorAll("button.rv-chip").forEach(function (btn) {
       var next = show == null ? !btn._rvShown : Boolean(show);
       btn._rvShown = next;
+      if (btn._rvId) {
+        if (next) shownChips[btn._rvId] = 1;
+        else delete shownChips[btn._rvId];
+      }
       btn.textContent = next ? btn._rvValue : btn._rvToken;
     });
   }
@@ -4226,6 +4287,7 @@ not touch the DOM, so the node tests can run them.
       },
       onSwap: function (value) {
         swap = value;
+        if (value) shownChips = Object.create(null);
         RoboVeilApi.sendMessage({ type: "setSwap", swap: value }).then(function () {
           if (DEMO && lastOriginal) showDemo(lastOriginal);
           else redrawScreen();

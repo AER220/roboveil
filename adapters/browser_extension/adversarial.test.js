@@ -17,6 +17,16 @@ function gone(text, bits) {
   return out;
 }
 
+test("role cues catch all caps last comma first and lowercase hyphenated names", () => {
+  const line = "My manager is DOE, JOHN and my colleague is mary-ann smith-jones. Who did I mention?";
+  const redacted = hidden(line);
+  assert.equal(redacted.includes("DOE"), false, redacted);
+  assert.equal(redacted.includes("JOHN"), false, redacted);
+  assert.equal(redacted.includes("mary-ann"), false, redacted);
+  assert.equal(redacted.includes("smith-jones"), false, redacted);
+  assert.match(redacted, /\[Person_/);
+});
+
 test("names in several formats are hidden", () => {
   gone("my name is jane doe", ["jane", "doe"]);
   gone("MY NAME IS JANE DOE", ["JANE", "DOE"]);

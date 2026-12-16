@@ -52,7 +52,7 @@ On a chat page, with the extension on:
 4. If the reply contains a placeholder, the page shows the original value. That swap happens in this browser. The model still has the placeholder.
 5. The popup shows the on/off switch, the mode, how many items were redacted this session, and the latest receipt lines (entity types and counts).
 
-The placeholder map is kept in `chrome.storage.session` for this browser session. It is not written to the receipt and it is not sent to the chat site by the extension on purpose. Closing the browser clears it.
+The identity book is encrypted in `chrome.storage.local` on this computer. It is written before a send is released, and it stays across a reload, a window switch, and a browser restart. The receipt stores counts and entity types only, never the raw values. The book is not sent to the chat site.
 
 ## Load unpacked in Chrome on Windows
 
