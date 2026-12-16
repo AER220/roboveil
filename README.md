@@ -21,6 +21,35 @@ Built by [Edouard Agbor](https://github.com/AER220). Live demo page: [aer220.git
 
 RoboVeil is a technical safeguard that helps meet privacy and IRB requirements. It is not automatic legal or IRB compliance, and it is not a complete privacy guarantee.
 
+## Install in 2 minutes
+
+The browser extension runs on its own. No Python and no terminal. Real names, numbers, and keys stay in an encrypted identity book on this computer. The book survives a reload, a window switch, and a browser restart. Full detail is in [INSTALL.md](INSTALL.md).
+
+Latest packages: [https://github.com/AER220/roboveil/releases/latest](https://github.com/AER220/roboveil/releases/latest)
+
+- [roboveil-chromium.zip](https://github.com/AER220/roboveil/releases/latest/download/roboveil-chromium.zip) for Chrome, Edge, Brave, and Comet
+- [roboveil-firefox.xpi](https://github.com/AER220/roboveil/releases/latest/download/roboveil-firefox.xpi) for Firefox
+
+Those links work after a version tag is published. Until then, load `adapters/browser_extension/extension` from a git checkout.
+
+Chrome, Edge, Brave, or Comet:
+
+1. Download `roboveil-chromium.zip` and unzip it. Open the folder that contains `manifest.json`.
+2. Open `chrome://extensions`, `edge://extensions`, or `brave://extensions`.
+3. Turn on Developer mode.
+4. Click Load unpacked and choose that folder.
+5. Pin RoboVeil from the puzzle-piece menu so the shield stays on the toolbar.
+
+Firefox:
+
+1. Download `roboveil-firefox.xpi`.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Click Load Temporary Add-on and choose the `.xpi` file. A temporary add-on is removed when Firefox closes.
+
+Try it with fake data. Open [chatgpt.com](https://chatgpt.com/) and send: `My name is Jane Doe, email jane@example.com, call 315-555-0100, I live at 12 Main St.` The panel shows what the AI sees (tags such as `[Person_1: me]`) and what stayed on this computer. Leave Show real values in chat on to see Jane Doe in the reply. Turn it off and those spots become chips. Click a chip to reveal that one value.
+
+To update, download the newest zip from the releases page, unzip it, and click Reload on the RoboVeil card at `chrome://extensions`. If the folder moved, Remove the old card and Load unpacked again.
+
 ## Download the browser extension
 
 The extension is version 1.2.0. It works by itself in Chrome, Edge, Brave, Comet, and Firefox, including the AI prompt boxes in Gmail and Outlook on the web. No Python and no terminal. The default sends Smart tags such as `[Person_1: cousin]`. Hints stay on this computer and do not include the real name. Stand-ins are optional and can change an answer that depends on age or location a little. Detection catches common formats, not every one. Gmail and Outlook already store the mailbox. RoboVeil redacts what you type into the AI prompt. It does not remove mail that is already on those servers.
@@ -51,6 +80,7 @@ Screenshots and the rest of the steps are in `adapters/browser_extension/README.
 
 ## Contents
 
+- [Install in 2 minutes](#install-in-2-minutes)
 - [Download the browser extension](#download-the-browser-extension)
 - [PC quick start](#pc-quick-start)
 - [Drop-in OpenAI proxy](#drop-in-openai-proxy)
