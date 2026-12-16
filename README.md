@@ -90,6 +90,7 @@ Screenshots and the rest of the steps are in `adapters/browser_extension/README.
 - [Privacy / IRB receipt and log verification](#privacy-irb-receipt-and-log-verification)
 - [Honest limits](#honest-limits)
 - [Reachy Mini and a local dashboard](#reachy-mini-and-a-local-dashboard)
+- [Reachy Mini adapter](#reachy-mini-adapter)
 - [Governance notes](#governance-notes)
 - [Week-by-week plan](#week-by-week-plan)
 - [Project layout](#project-layout)
@@ -215,7 +216,7 @@ Two layers. Keep them separate.
 
 `PrivateMedia` takes any object with `get_frame()` (audio methods are optional). `get_frame()` returns a face-pixelated frame and can write a log line. `get_raw_frame()` is the local preview only.
 
-- **Adapter #1:** Reachy Mini (simulator or Wireless) and any local LLM dashboard. First hook to try is Pattern A, a reversible local sidecar. See `governance/DASHBOARD_INTEGRATION_PLAN.md`. Reachy SDK calls today are in `scripts/sim_smoke.py` and the `--sim` path of `scripts/side_by_side.py`.
+- **Adapter #1:** `adapters/reachy_mini/`. Reachy Mini in the MuJoCo simulator, or a real Reachy Mini once its daemon is running. Capture stays in that package. Redaction stays in Layer 1. See [Reachy Mini adapter](#reachy-mini-adapter). `scripts/sim_smoke.py` and `scripts/side_by_side.py --sim` are the small SDK checks. A local dashboard sidecar is described in `governance/DASHBOARD_INTEGRATION_PLAN.md`. A ROS 2 adapter is planned next.
 - **Adapter #2:** `adapters/pc_demo/`. USB webcam, USB headset, local FastAPI page. That is the dashboard in the screenshots. Webcam, mic, and UI code stay in this folder.
 - **Browser extension:** `adapters/browser_extension/`. Chrome extension for chat websites. It calls the same Layer 1 redaction rules through a loopback bridge. See [Browser extension](#browser-extension).
 - **Later:** a Jetson or Pi camera, another robot, or a phone app, calling the same Layer 1 interface.
@@ -396,6 +397,76 @@ A typical lab setup is Reachy Mini Wireless units, run from a robot host laptop,
 
 Unpaid open-source research. Not for sale. No billing, no license keys, no telemetry.
 
+## Reachy Mini adapter
+
+`adapters/reachy_mini/` is Adapter #1. Capture stays in `capture.py` (the Reachy Mini SDK, or a mock). Face blur, on-camera PII bars, transcript redaction, the hash-chained log, the payload inspector, and the Privacy / IRB receipt stay in Layer 1 (`roboveil/`). A frame is face-blurred, and on-camera text the PII engine flags is covered, before that frame is treated as privacy-safe. A transcript is redacted on the machine. Only the cleaned text is handed to the cloud adapter. Raw frames, raw audio, and the raw transcript are not sent. The receipt is the same document the PC demo writes.
+
+RoboVeil helps meet privacy and IRB requirements. This adapter is a technical safeguard. It is not legal advice and it is not a complete privacy guarantee.
+
+### Run it on the simulator
+
+Install the SDK with the MuJoCo extra, then start the official daemon. Docs: [simulation setup](https://huggingface.co/docs/reachy_mini/platforms/simulation/get_started) and [Python SDK](https://huggingface.co/docs/reachy_mini/SDK/python-sdk).
+
+```bash
+pip install "reachy-mini[mujoco]"
+# Linux also needs GStreamer, including the webrtcsink element, or the camera comes back empty.
+# https://huggingface.co/docs/reachy_mini/SDK/gstreamer-installation
+
+reachy-mini-daemon --sim --scene minimal
+# no physical display (the viewer still has to open; see the note below):
+# xvfb-run -a reachy-mini-daemon --sim --scene minimal
+```
+
+Second terminal, same virtualenv:
+
+```bash
+python -m adapters.reachy_mini --move-head --frames 3 --out outputs/reachy_mini
+```
+
+The daemon owns port 8000. This command does not bind a port. It connects with `ReachyMini()`, grabs frames, pulls microphone samples, writes a local raw-vs-privacy-safe still, and writes the receipt under `outputs/reachy_mini/<session id>/`.
+
+In reachy-mini 1.16.0 the eye-camera render thread starts only when the MuJoCo viewer is open (`daemon/backend/mujoco/backend.py`). `--headless` still connects and can move the head, and `get_frame()` stays `None`. Use the window, or `xvfb-run -a`, when you need frames. Linux also needs the GStreamer `webrtcsink` element or the media server does not start. See [GStreamer installation](https://huggingface.co/docs/reachy_mini/SDK/gstreamer-installation).
+
+Calls this adapter makes, from those docs (not guessed):
+
+- `from reachy_mini import ReachyMini` then `with ReachyMini(media_backend="default") as mini:`
+- The SDK docs describe `default` as auto-detect (local IPC on the same machine, WebRTC when remote). reachy-mini 1.16.0, the release this adapter was run against, aliases `default` to the local IPC backend (`MediaBackend.DEFAULT = LOCAL` in `media_manager.py`).
+- `mini.media.get_frame()` returns a uint8 BGR array of shape `(height, width, 3)`, or `None`
+- `mini.media.start_recording()`, `get_audio_sample()`, `stop_recording()`
+- `mini.media.get_input_audio_samplerate()` and `mini.media.get_input_channels()`
+- `get_audio_sample()` returns float32 of shape `(samples, 2)`, or `None`
+- With `--move-head`: `mini.goto_target(head=create_head_pose(...), duration=...)` using `reachy_mini.utils.create_head_pose`
+
+The simulator has no Reachy Mini Audio USB card. It uses the host microphone when media starts. If no samples arrive, the adapter does not invent a transcript and does not send audio. Pass `--utterance "..."` to redact a typed line on the same path. `--stt vosk` transcribes real samples locally when a Vosk model is installed. Without a model, samples stay on the machine and nothing is sent for speech.
+
+`--connection-mode localhost_only` or `--connection-mode network` is the documented `ReachyMini(connection_mode=...)` switch. Omit it and the SDK auto-detects. `--media-backend` is `default`, `local`, `webrtc`, or `no_media`.
+
+### Mock fallback (no daemon)
+
+CI and a machine with no simulator use the mock. It does not import `reachy_mini`.
+
+```bash
+python -m adapters.reachy_mini --mock
+```
+
+The mock feeds the synthetic still in `data/faces/` (no real people) and a scripted transcript through the same blur, text redaction, log, inspector, and receipt path. `pytest` uses this mode.
+
+### A real Reachy Mini later
+
+Use the same command. The daemon is already running on Reachy Mini Wireless. On Reachy Mini Lite, run `reachy-mini-daemon` on the computer the USB cable is plugged into (see the [installation guide](https://huggingface.co/docs/reachy_mini/SDK/installation)). Then, from that computer:
+
+```bash
+python -m adapters.reachy_mini --move-head
+# if auto-detect does not pick a wireless robot:
+python -m adapters.reachy_mini --connection-mode network
+```
+
+No firmware change. Run this on the computer that already talks to the robot. Do not point a realtime audio API at the microphone. This adapter never forwards image or audio bytes. Local speech-to-text, then redaction, then text only.
+
+### ROS 2
+
+A ROS 2 adapter is planned next. It is not in this tree.
+
 ## Governance notes
 
 Supporting docs in `governance/`, for a lab or IRB conversation. They do not approve a deployment.
@@ -430,7 +501,7 @@ roboveil/           Layer 1 core (no hardware SDK imports)
   log.py            hash-chained JSONL
 scripts/            eval, bench, and Reachy helpers (SDK only in sim_smoke and side_by_side --sim)
   eval_pii_adversarial.py, build_pii_adversarial_testset.py
-adapters/           pc_demo/ is the live PC dashboard (Adapter #2); browser_extension/ is the Chrome extension
+adapters/           reachy_mini/ (Adapter #1), pc_demo/ (Adapter #2), browser_extension/
 tests/              pytest, mocked; no robot or daemon
 data/               scripted lines, labeled PII set, synthetic face stills
 models/             YuNet is shipped; Vosk and Whisper download notes are in models/README.md
@@ -474,7 +545,7 @@ python scripts/sim_smoke.py --out outputs/smoke
 python scripts/side_by_side.py --sim --out outputs/side_by_side
 ```
 
-The daemon uses port 8000. Start the PC demo with `--port 8001` if both are up.
+The daemon uses port 8000. Start the PC demo with `--port 8001` if both are up. To run the privacy gateway on the simulator, use `python -m adapters.reachy_mini` from [Reachy Mini adapter](#reachy-mini-adapter).
 
 SDK calls, from the official docs (not guessed):
 
@@ -488,7 +559,7 @@ SDK calls, from the official docs (not guessed):
 ## Simulator troubleshooting
 
 - Daemon API: http://localhost:8000/docs (http://reachy-mini.local:8000/docs on Wireless).
-- Headless: `reachy-mini-daemon --sim --headless`. If MuJoCo cannot open GL, try `MUJOCO_GL=egl` or `MUJOCO_GL=osmesa`, or `xvfb-run -a`.
+- Headless: `reachy-mini-daemon --sim --headless`. If MuJoCo cannot open GL, try `MUJOCO_GL=egl` or `MUJOCO_GL=osmesa`, or `xvfb-run -a`. In reachy-mini 1.16.0, `--headless` does not start the eye-camera render thread, so `mini.media.get_frame()` stays `None`. Open the viewer (or `xvfb-run -a reachy-mini-daemon --sim`) when you need frames.
 - Linux needs GStreamer, PyGObject, and the Cairo/GObject dev packages. See Pollen's install guide.
 - `Failed to create webrtcsink element` means the GStreamer WebRTC Rust plugin is missing. On the 23 November 2026 build box the media server did not start, so `ReachyMini()` could not open the camera or mic. `scripts/sim_smoke.py` then uses `media_backend=no_media` and still checks head motion. Face pixelation on a live sim frame was not verified there. Use `scripts/side_by_side.py --image ...`, or run the sim on a machine with the media stack. Pollen lists that plugin as a Linux WebRTC requirement.
 - The sim has no Reachy Mini Audio USB card. It uses a host mic when media starts. No mic, no samples.
